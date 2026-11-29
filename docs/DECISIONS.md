@@ -1,0 +1,29 @@
+# Decisions log (why we chose what we chose)
+
+| # | Decision | Why | Rejected alternative |
+|---|---|---|---|
+| D1 | **Monolith**: one Next.js 16 app (pages + Route Handlers) | 2.5 h, 4 users; one auth path, one deploy, one place for permission logic | Microservices (service auth, partial failures, more Docker for no gain); React + Express (two apps, Express is weaker for me) |
+| D2 | Layered inside the monolith: route → service → authz → model/storage | Keeps the split-later option; routes stay thin and testable | Logic inside route handlers |
+| D3 | MongoDB + Mongoose | Required; embedded ACL fits "load doc with its grants" | Raw driver (more boilerplate) |
+| D4 | Server-side sessions (random token, hashed, in Mongo) | Role/group changes take effect on the next request; logout is real | JWT with role inside (stale role until expiry — breaks 5.3) |
+| D5 | Role re-read from DB on every request | Requirement 5.3/5.4; cost is 2 indexed queries | Caching role in session |
+| D6 | One `authz.ts` with pure `effective()` / `can()` / `visibleFilter()` | Single source of truth; easy to unit-test; list/search/count can't drift | Checks scattered across routes |
+| D7 | Effective level = `min(max(all grants), roleCap)` computed at read time | "More generous grant wins, still within role"; role changes need no data migration | Storing a precomputed level per user |
+| D8 | Invisible → 404, not 403 | 403 leaks existence (brief: "invisible in every way") | 403 everywhere |
+| D9 | ACL embedded in `documents.acl[]` with multikey index | Fast visibility query; restore keeps shares untouched | Separate `shares` collection (extra lookup per list) |
+| D10 | Versions in their own collection, unique `(docId, versionNo)` | Unbounded growth; unique index is the concurrency guard | Versions array inside the document (16 MB doc limit, harder concurrency) |
+| D11 | **Optimistic concurrency** for new versions: write file → insert with next number → on duplicate key retry | No locks, nothing blocks during a slow upload, works across app copies | Pessimistic lock (blocks, needs expiry/Redis); Mongo transactions (need a replica set) |
+| D12 | Write file first, DB second; delete DB rows first, files last; orphan sweeper | A DB record never points at a missing file; leftovers are only orphan files we can clean | Opposite order (dangling references) |
+| D13 | Soft delete = 3 fields on the doc; nothing else changes | Restore is exact for free | Moving docs to a `trash` collection |
+| D14 | Own purge job instead of Mongo TTL index | TTL would delete the row but leave versions + files | TTL index on `deletedAt` |
+| D15 | Share link token: 32 random bytes, store SHA-256 only | DB leak doesn't leak working links | Storing raw tokens; signed JWT links (can't revoke early) |
+| D16 | Expired-while-viewing: client timer to server `expiresAt` + 15 s re-check; server refuses after expiry | Meets "loses access mid-view" without WebSockets | WebSocket push (more moving parts) |
+| D17 | "View only" = inline, no download button, no-store, no other routes; screenshots/saving accepted | Honest about web limits | Claiming DRM-level protection |
+| D18 | Only owner/admin can delete, restore, purge, share, create links; edit grant = new versions only | Brief: "editors manage documents they own"; least privilege | Edit grant = full manage |
+| D19 | Only admins can grant `edit`; editors share `view` only | Brief 4.2 | Owner editors granting edit |
+| D20 | Edit grants to a group are allowed; viewers in it are capped to view at read time | Groups are mixed; capping at read time is always correct | Rejecting edit grants to any group containing a viewer (breaks when membership changes) |
+| D21 | Trashed doc links are suspended, not deleted; purge deletes them | Restore "exactly as they were" | Revoking links on delete |
+| D22 | File type = extension whitelist + magic bytes; serve with our MIME + nosniff | Renamed HTML can't execute | Trusting the browser's MIME |
+| D23 | Tests call the real Route Handlers against a real Mongo test DB | Tests the exact path users hit, including `withAuth` | Mocking Mongo (would hide query bugs in `visibleFilter`) |
+| D24 | Tailwind + hand-written components, client-side fetch to our API | No downloads mid-round; UI uses the same API the tests cover | Server Actions (second code path to secure); component library |
+| D25 | Local disk behind a `Storage` interface | Required local now; S3/MinIO later without touching callers | Calling `fs` everywhere |
