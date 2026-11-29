@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import mongoose from "mongoose";
 import { connectDb } from "@/server/db";
-import { seed } from "../scripts/seed";
+import { seed } from "@/server/seed";
 import { POST as loginRoute } from "@/app/api/auth/login/route";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

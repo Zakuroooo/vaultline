@@ -9,7 +9,8 @@ export function fileResponse(data: Buffer, opts: { filename: string; mime: strin
       "Content-Disposition": `${disposition}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(opts.filename)}`,
       "X-Content-Type-Options": "nosniff",
       "Cache-Control": "private, no-store",
-      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+      // Text is never rendered as HTML (nosniff + text/plain). PDFs need the browser's viewer, which a CSP sandbox blocks.
+      ...(opts.mime === "application/pdf" ? {} : { "Content-Security-Policy": "default-src 'none'; sandbox" }),
     },
   });
 }
