@@ -412,27 +412,76 @@ The reasons behind each choice are in [docs/DECISIONS.md](docs/DECISIONS.md).
   private doc, and desktop and mobile widths.
 
 ## Demo screenshots
-## Demo screenshots
 
-| | |
-|---|---|
-| Admin's document list (sidebar, search, type chips, file icons) | `docs/screenshots/01-admin-documents-list.jpg` |
-| Detail: preview, versions, sharing, temporary links | `docs/screenshots/02-document-detail-versions-sharing-links.jpg` |
-| Guest view through a temporary link (countdown) | `docs/screenshots/03-temp-link-guest-view.jpg` |
-| Same page after the link expired while open | `docs/screenshots/04-temp-link-expired-while-viewing.jpg` |
-| Trash with restore / delete forever (owner) | `docs/screenshots/05-trash-owner-restore.jpg` |
-| Viewer opens a private doc's URL → not found | `docs/screenshots/06-viewer-blocked-from-private-doc-404.jpg` |
-| Viewer: view-only list, no upload, deleted shared doc as tombstone | `docs/screenshots/07-viewer-list-with-deleted-tombstone.jpg` |
-| CSV inspector (separate service) | `docs/screenshots/08-csv-inspector-available.jpg` |
-| CSV inspector when the service is down | `docs/screenshots/09-csv-inspector-unavailable.png` |
-| Admin: change roles | `docs/screenshots/10-admin-users-roles.jpg` |
-| Admin: groups | `docs/screenshots/11-admin-groups.jpg` |
-| Admin: audit log | `docs/screenshots/12-admin-audit-log.jpg` |
-| Detail page with tabs (Preview / Versions / CSV stats / Sharing / Links) | `docs/screenshots/13-detail-tabs-preview.jpg`, `15-detail-sharing-tab.jpg` |
-| Upload dialog with drag-and-drop and live validation | `docs/screenshots/14-upload-dropzone.jpg` |
-| Viewer: no upload, no admin, download only | `docs/screenshots/16-viewer-download-only.jpg` |
-| Empty state | `docs/screenshots/17-empty-state.jpg` |
-| Mobile: list and slide-in menu | `docs/screenshots/18-mobile-list.jpg`, `19-mobile-menu.jpg` |
+**Admin's document list (sidebar, search, type chips, file icons)**
+
+<img src="docs/screenshots/01-admin-documents-list.jpg" alt="Admin's document list (sidebar, search, type chips, file icons)" width="720">
+
+**Detail: preview, versions, sharing, temporary links**
+
+<img src="docs/screenshots/02-document-detail-versions-sharing-links.jpg" alt="Detail: preview, versions, sharing, temporary links" width="720">
+
+**Guest view through a temporary link (countdown)**
+
+<img src="docs/screenshots/03-temp-link-guest-view.jpg" alt="Guest view through a temporary link (countdown)" width="720">
+
+**Same page after the link expired while open**
+
+<img src="docs/screenshots/04-temp-link-expired-while-viewing.jpg" alt="Same page after the link expired while open" width="720">
+
+**Trash with restore / delete forever (owner)**
+
+<img src="docs/screenshots/05-trash-owner-restore.jpg" alt="Trash with restore / delete forever (owner)" width="720">
+
+**Viewer opens a private doc's URL → not found**
+
+<img src="docs/screenshots/06-viewer-blocked-from-private-doc-404.jpg" alt="Viewer opens a private doc's URL → not found" width="720">
+
+**Viewer: view-only list, no upload, deleted shared doc as tombstone**
+
+<img src="docs/screenshots/07-viewer-list-with-deleted-tombstone.jpg" alt="Viewer: view-only list, no upload, deleted shared doc as tombstone" width="720">
+
+**CSV inspector (separate service)**
+
+<img src="docs/screenshots/08-csv-inspector-available.jpg" alt="CSV inspector (separate service)" width="720">
+
+**CSV inspector when the service is down**
+
+<img src="docs/screenshots/09-csv-inspector-unavailable.png" alt="CSV inspector when the service is down" width="720">
+
+**Admin: change roles**
+
+<img src="docs/screenshots/10-admin-users-roles.jpg" alt="Admin: change roles" width="720">
+
+**Admin: groups**
+
+<img src="docs/screenshots/11-admin-groups.jpg" alt="Admin: groups" width="720">
+
+**Admin: audit log**
+
+<img src="docs/screenshots/12-admin-audit-log.jpg" alt="Admin: audit log" width="720">
+
+**Detail page with tabs (Preview / Versions / CSV stats / Sharing / Links)**
+
+<img src="docs/screenshots/13-detail-tabs-preview.jpg" alt="Detail page with tabs (Preview / Versions / CSV stats / Sharing / Links)" width="720">
+<img src="docs/screenshots/15-detail-sharing-tab.jpg" alt="Detail page with tabs (Preview / Versions / CSV stats / Sharing / Links)" width="720">
+
+**Upload dialog with drag-and-drop and live validation**
+
+<img src="docs/screenshots/14-upload-dropzone.jpg" alt="Upload dialog with drag-and-drop and live validation" width="720">
+
+**Viewer: no upload, no admin, download only**
+
+<img src="docs/screenshots/16-viewer-download-only.jpg" alt="Viewer: no upload, no admin, download only" width="720">
+
+**Empty state**
+
+<img src="docs/screenshots/17-empty-state.jpg" alt="Empty state" width="720">
+
+**Mobile: list and slide-in menu**
+
+<img src="docs/screenshots/18-mobile-list.jpg" alt="Mobile: list and slide-in menu" width="720">
+<img src="docs/screenshots/19-mobile-menu.jpg" alt="Mobile: list and slide-in menu" width="720">
 
 Screenshots 02–07 were taken before the final UI polish; the flows they show are unchanged.
 
