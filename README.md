@@ -1,28 +1,61 @@
 # Secure Document Workspace
 
-Upload, version and share PDF / CSV / TXT documents, with every access decision made on the server by role
-(Admin / Editor / Viewer) and per-document grants to people or groups. Includes trash with restore, temporary view-only
-links, immediate role/group changes, safe simultaneous version uploads, and an automated authorization test suite.
+## Overview
+A web app where people upload, version and share **PDF / CSV / TXT** documents. Every access decision is made on the
+server, based on the user's **role** (Admin / Editor / Viewer) and the **per-document grants** given to people or groups.
+It includes trash with restore, temporary view-only links, role and group changes that apply immediately, safe
+simultaneous version uploads, an admin audit log, and a one-command automated authorization test suite.
 
-Built for the Datastride Analytics AI-assisted assessment (29 Nov 2026). **Stack:** Next.js 16 (App Router, one monolith:
-pages + API route handlers) · TypeScript · MongoDB 7 + Mongoose · local disk file storage · Vitest · Docker.
+**Stack:** Next.js 16 (one monolith: pages + API route handlers) · TypeScript · MongoDB 7 + Mongoose · local-disk file
+storage (optional S3/MinIO) · Vitest · Docker Compose.
 
-## Run it (one command)
+## Core guarantees
+1. **One decision point.** Every permission check goes through `src/server/authz.ts`. A test fails if any API route is
+   not wrapped by `withAuth` or `publicRoute`.
+2. **Invisible means invisible.** Documents you may not see are absent from lists, search and counts, and direct requests
+   get **404**, the same as a non-existent id.
+3. **A grant never beats a role.** Effective access is the most generous grant (direct or via a group), **capped by role**.
+   Viewers can never create, change or delete anything.
+4. **Changes apply on the next request.** Role, group membership and grants are re-read from the database on every
+   request. Nothing is cached in the cookie.
+5. **Nothing is lost.** Simultaneous new versions each get their own number (atomic `$inc`), files are written before DB
+   rows, and deletion is a soft delete with an exact restore.
 
+## Personas
+| Role | Can do |
+|---|---|
+| **Admin** (Alice) | Everything: all documents, sharing (view or edit), trash and purge, links, users' roles, groups, audit log |
+| **Editor** (Bob, Charlie) | Upload; manage **own** documents (versions, delete/restore, share **view only**, temporary links); upload new versions of documents shared with them as *Can edit* |
+| **Viewer** (David) | View and download what is shared with them. Never create, change or remove anything |
+
+## Key features
+- **Documents:**
+  - Upload with server-side type checks (extension + magic bytes) and a 5 MB limit.
+  - Search by filename, type chips, *All / My documents / Shared with me* views, pagination.
+- **Versions:** full history (who, when, size), download any version, safe under concurrent uploads.
+- **Sharing:** with users or groups, *Can view* / *Can edit*, with role caps enforced when access is granted and every
+  time it is read.
+- **Trash:**
+  - Soft delete. People who had access see the name, who deleted it and when; never the content.
+  - The owner or an admin can view the content, restore it (versions and shares come back exactly) or delete it forever.
+  - Automatic purge after 7 days.
+- **Temporary links:**
+  - 15 min / 1 h / 24 h, view-only, latest version only, no account needed.
+  - The owner can see active links and end them early.
+  - On expiry the open page hides the document and shows "Link expired", and the server refuses every further request.
+- **Admin:**
+  - Change roles (effective on the user's next action).
+  - Groups (create, delete, add or remove members).
+  - **Audit log:** login, upload, new version, download, preview, delete, restore, purge, auto-purge, share
+    grant/revoke, link create/revoke/guest view, role and group changes.
+- **CSV inspector:** a separate small service returning row count, column count and column names. The app shows
+  "unavailable" if the service is down.
+
+## Run it
 ```bash
-docker compose up --build
+docker compose up --build        # MongoDB + CSV inspector + app; seeds the demo users on first start
 ```
-
-Open http://localhost:3000. Compose starts MongoDB, the CSV-inspector service and the app; the app seeds the demo users on first start.
-
-Optional: store files in S3-compatible **MinIO** instead of the local disk (no code changes, same `Storage` interface):
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.s3.yml up --build
-```
-Stop with `docker compose down` (add `-v` to wipe the database and stored files).
-
-### Demo accounts (password for all: `password123`)
+Open http://localhost:3000. **Demo password for all accounts: `password123`.**
 
 | User | Email | Role |
 |---|---|---|
@@ -31,92 +64,102 @@ Stop with `docker compose down` (add `-v` to wipe the database and stored files)
 | Charlie | charlie@demo.test | Editor |
 | David | david@demo.test | Viewer |
 
-Seed data: group **Finance** (Charlie, David); `bob-project-notes.txt` (Bob, shared view with David);
-`charlie-budget.csv` (Charlie, shared view with Finance). The demo password can be changed with `SEED_PASSWORD`.
+Seed data: group **Finance** (Charlie, David), `bob-project-notes.txt` (shared view with David), `charlie-budget.csv`
+(shared view with Finance).
 
-## Run without Docker (dev)
-
-```bash
-cp .env.example .env.local          # no secrets in it; put an Atlas URI here if you prefer
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d mongo   # Mongo on 127.0.0.1:27017
-npm install
-npm run seed                        # creates the 4 demo users
-npm run dev                         # http://localhost:3000
-```
-
-## Tests (one command)
-
+**Tests (155, one command):**
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d mongo   # tests need a Mongo
-npm test
+npm install && npm test
 ```
+They call the real API route handlers against a separate test database:
+- every role × every action (4 roles × 11 actions + upload)
+- guessing ids
+- file validation
+- 8 simultaneous version uploads
+- trash, restore and 7-day purge
+- link expiry and revoke
+- group removal and role changes, both in an already signed-in session
+- the audit log, the CSV service up and down, crash-recovery sweeping
 
-**155 tests**, using a separate `securedocs_test` database. They call the real API route handlers, so they test the same
-code path the browser uses:
-- `test/authz.test.ts`: the permission rules (role × grant × action, role caps, groups, trash, 404 vs 403, sharing rules).
-- `test/api.test.ts`: real routes plus a real DB:
-  - every role against upload, view, download, versions, delete, restore, purge, share and links
-  - guessing another person's ID (gets 404) and malformed IDs
-  - file type and size rejection
-  - 8 simultaneous version uploads
-  - trash with restore that keeps versions and sharing, then purge and 7-day auto-purge
-  - link create, revoke and expiry
-  - group-based access and removal
-  - role demotion taking effect in an already signed-in session
-- `test/matrix.test.ts`: **every role × every action** through the real routes (4 roles × 11 actions + upload), and an
-  ID-guessing sweep on a private document (all 404).
-- `test/csv-inspector.test.ts`: the separate CSV service: parsing, the service being up, being down ("unavailable"), and access rules.
-- `test/routes-wrapped.test.ts`: fails if any API route is not wrapped in `withAuth` or `publicRoute`.
+**Without Docker (dev):** `cp .env.example .env.local`, start Mongo as above, then `npm install && npm run seed && npm run dev`.
 
-A requirement-by-requirement checklist with evidence is in [docs/REQUIREMENTS-CHECK.md](docs/REQUIREMENTS-CHECK.md).
+**Optional S3 storage:** `docker compose -f docker-compose.yml -f docker-compose.s3.yml up --build` stores files in MinIO,
+with no code changes.
 
-## Documentation
+**Query-plan evidence:** `npm run explain` (2,000 docs; every hot query is an index scan, table in ARCHITECTURE §2).
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the 10 questions, with diagrams, and the **threat-model note** at the end.
-- [docs/DECISIONS.md](docs/DECISIONS.md): key technical decisions and the alternatives rejected.
-- [docs/AI-WORKFLOW.md](docs/AI-WORKFLOW.md): AI history links, AI output I corrected or rejected, and how I verified.
-- Also [PRD](docs/PRD.md), [TRD](docs/TRD.md) (full endpoint × role table), [EDGE-CASES](docs/EDGE-CASES.md) and [PLAN](docs/PLAN.md), all written before the code.
+## Architecture and decisions
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the 10 questions, 7 diagrams, explain results, threat model.
+- [docs/DECISIONS.md](docs/DECISIONS.md): 35 decisions, each with the alternative rejected.
+- [docs/REQUIREMENTS-CHECK.md](docs/REQUIREMENTS-CHECK.md): every brief requirement with its evidence.
+- Written before the code (see git history): [PRD](docs/PRD.md), [TRD](docs/TRD.md) (endpoint × role table),
+  [EDGE-CASES](docs/EDGE-CASES.md), [PLAN](docs/PLAN.md).
 
-## Assumptions (where the brief was silent)
+### Assumptions (where the brief was silent)
+1. Only the **owner or an admin** can delete, restore, purge, share or create links. *Can edit* means view plus new versions.
+2. Only **admins** can grant *Can edit*. Nobody can give a viewer edit access. Group grants may say *edit*, but viewers in
+   the group stay view-only.
+3. Hidden document → **404**. A visible document with a forbidden action → **403**.
+4. While a document is in the trash its links stop working. They work again after a restore if they haven't expired.
+5. A new version must have the same file type. An owner demoted to viewer keeps view-only access to their own docs.
+   The last admin cannot be demoted.
 
-1. **Only the owner or an admin** can delete, restore, permanently delete, share, or create links. A "Can edit" grant lets
-   someone view and **upload new versions** only.
-2. **Only admins can grant "Can edit"**, because editors may only give view access. Nobody can give a viewer edit access.
-3. **Group grants may say "edit".** Viewers in that group are still capped to view when access is computed.
-4. **Invisible means 404.** A visible document with a forbidden action returns 403.
-5. **People who had access to a deleted document** see its name, who deleted it and when: in their documents list ("Deleted
-   documents that were shared with you") and in Trash. They never see its content.
-6. **While a document is in the trash**, its links stop working. They work again after a restore if they haven't expired.
-   A permanent delete removes them.
-7. **A new version must have the same file type** as the document.
-8. **An owner demoted to viewer** keeps view access to their own documents but can no longer change them.
-9. **The last admin cannot be demoted.**
-10. **Editors can share with groups they belong to.** Admins see and manage all groups.
+## Security: handled vs. not handled
+**Handled (and tested where marked T):**
+- Guessing ids gives 404 everywhere (T).
+- Privilege escalation through sharing or groups is blocked by role caps (T).
+- Stale privileges: role and groups are re-read on every request (T).
+- Malicious uploads: extension + magic-byte check, 5 MB limit, files stored under random UUIDs, served with our MIME type
+  and `nosniff`, text never rendered as HTML (T).
+- Temporary links: 256-bit token, only its hash stored, checked on every request, revocable (T).
+- Sessions: random token, hashed in the DB, httpOnly + SameSite=Lax cookie; logout deletes the session.
+- Uploads must send `Content-Length`, which is capped before the body is read. The permission check runs before a
+  new-version upload is parsed.
+- Headers: `Referrer-Policy: no-referrer` (so link tokens never leak through the Referer header), `X-Frame-Options:
+  SAMEORIGIN`, `nosniff`.
 
-## "View only" for temporary links: what I enforce and what I don't
+**Not handled (deliberately, for the time-box):**
+- No rate limit on login and no lockout.
+- No malware scanning.
+- No CSRF token. The SameSite=Lax session cookie is not sent on cross-site POST/PUT/PATCH/DELETE requests, which covers the common cases.
+- The `Secure` cookie flag is only set when `COOKIE_SECURE=true`, because the demo runs on plain http.
+- Screenshots, printing or saving of a viewed document cannot be prevented. The guest page only blocks the right-click
+  menu, which is a convenience, not a control.
+- Bearer links can be forwarded. Short expiry and revoke are the controls.
 
-The guest page shows only that one document (latest version). It has no download button, no navigation, and no session.
-Every other API returns 401. Content is served `inline` with `Cache-Control: no-store`. The server re-checks the link on
-every request. An open page also runs a timer to the server's expiry time and polls every 10 s, then replaces the document
-with a "Link expired" message.
+## How AI was used
+The whole build was done in **Claude Code** sessions that I directed. A second Claude chat (my guidance session) reviewed
+the plan and sent corrections, which I applied. **Full transcripts of both are in [`ai-logs/`](ai-logs/)**, with unrelated
+parts removed. A generic Next.js + Docker starter and the Docker setup were prepared with Claude Code the night before. All
+task-specific code was written during the round.
 
-I **do not** claim to prevent copying. Anything a browser can show can be saved, printed or screenshotted, and blocking
-that would need DRM. Short expiry times and revocation are the real controls.
+**My decisions:**
+- **Next.js monolith** over microservices or React + Express: one deployable, all checks server-side in one codebase.
+- **MongoDB** with the ACL embedded in each document.
+- **Concurrency:** I asked for optimistic locking. After review we chose an **atomic `$inc` counter + unique index**,
+  because optimistic locking needs a retry loop and Mongo has no row locks.
+- **Database cost:** I asked for an index and `explain` pass. Compound indexes now match filter + sort, proven on 2,000 docs.
+- **UI last:** correctness and tests first, polish after.
+- **No Vercel:** its disk is temporary and the brief requires local file storage.
 
-## Known limitations
+**Questioned, corrected or rejected:** 17 entries in [docs/AI-WORKFLOW.md](docs/AI-WORKFLOW.md). Examples:
+- Owners only got `edit` access (caught by a unit test).
+- A failed login was really two databases (a stale connection after `.env.local` changed).
+- Previews were logged as downloads, then not logged at all (a security review flagged the audit gap).
+- An index that still sorted in memory (caught by `explain`).
 
-- The purge and orphan-sweep job runs inside the app process (every 10 min). With several app copies it would run on
-  each one; see ARCHITECTURE §9.
-- Login has no rate limit, and there is no malware scanning of uploads.
-- The in-page CSV *preview* table splits on commas and does not handle quoted commas. The separate CSV inspector does
-  handle them (RFC 4180).
-- A revoked link disappears from an already-open viewer within 10 s (polling). An expired link disappears on time.
-- Filename search uses a regex: fine for this size, but it needs a text or search index at scale.
-- The audit log is written right after each action, not in the same transaction. A crash in between can lose an entry.
-  It never blocks the action.
-- MinIO storage was checked end to end with Docker. The automated tests run against local disk.
-- `eslint` reports React-hooks style warnings (setState inside effects for data loading). They are not bugs, and the build passes.
+The reasons behind each choice are in [docs/DECISIONS.md](docs/DECISIONS.md).
 
+**How it was verified:**
+- **155 automated tests** (`npm test`).
+- **`npm run explain`** on 2,000 docs.
+- **A fresh `git clone` + `docker compose up --build`** after the final changes: healthy, all 4 logins work. The MinIO
+  setup was checked the same way.
+- **Browser checks as Alice, Bob and David**, including a link expiring while the page was open, trash/restore, a 404 on a
+  private doc, and desktop and mobile widths.
+
+## Demo screenshots
 ## Demo screenshots
 
 | | |
@@ -141,17 +184,15 @@ that would need DRM. Short expiry times and revocation are the real controls.
 
 Screenshots 02–07 were taken before the final UI polish; the flows they show are unchanged.
 
-## Optional extras built
-
-- **Audit log** (admin only, `/admin/audit`): logins, uploads, new versions, downloads and previews, delete/restore/purge,
-  auto-purge, share grant/revoke, link create/revoke/guest views, role and group changes.
-- **CSV inspector**: a separate dependency-free Node service (`services/csv-inspector`). It returns row count, column
-  count and column names, and the app shows "unavailable" when the service is down.
-- **S3-compatible storage**: `S3Storage` (MinIO locally) behind the same `Storage` interface, enabled with `STORAGE_DRIVER=s3`.
-
-## AI usage
-
-I used Claude Code throughout (planning, code, tests) and a second Claude chat for guidance on the plan. The full
-transcripts and every correction I made are in [docs/AI-WORKFLOW.md](docs/AI-WORKFLOW.md) and `ai-logs/`. A generic
-Next.js + Docker starter and Docker setup were prepared with Claude Code the night before. The task-specific code was all
-written during the round.
+## Known limitations
+- The purge and orphan-sweep job runs inside the app process every 10 min. With several app copies it would run on each
+  one (fix in ARCHITECTURE §9).
+- A revoked link disappears from an already-open viewer within 10 s (polling); expiry is on time.
+- Filename search uses a regex, `skip` pagination and per-page counts. Fine at this size; the scale path is in ARCHITECTURE §2.
+- The in-page CSV *preview* table splits on commas. The CSV inspector service handles quoted fields (RFC 4180).
+- Versions don't keep their own original filename. The document keeps one filename, and downloads of old versions are
+  named `v<n>-<filename>`.
+- Logout is not written to the audit log (login is). Audit entries are written right after each action, not in the same
+  transaction.
+- MinIO storage was checked end to end with Docker. The automated tests run on local disk.
+- `eslint` reports React-hooks style warnings (setState in data-loading effects). They are not bugs, and the build passes.
