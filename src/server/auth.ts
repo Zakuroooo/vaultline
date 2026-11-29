@@ -57,9 +57,13 @@ export async function getAuthContext(req: Request): Promise<AuthContext | null> 
   await connectDb();
   const session = await Session.findOne({ tokenHash: hashToken(token), expiresAt: { $gt: new Date() } }).lean();
   if (!session) return null;
-  const user = await User.findById(session.userId).lean();
+  // User and groups only need session.userId, so fetch them in parallel (2 round trips per request, not 3).
+  // Deliberately NOT cached: role and group changes must apply on the very next request (brief 5.3 / 5.4).
+  const [user, groups] = await Promise.all([
+    User.findById(session.userId).lean(),
+    Group.find({ memberIds: session.userId }, { _id: 1 }).lean(),
+  ]);
   if (!user) return null;
-  const groups = await Group.find({ memberIds: user._id }, { _id: 1 }).lean();
   return {
     user: { _id: user._id as Types.ObjectId, name: user.name, email: user.email, role: user.role },
     groupIds: groups.map((g) => g._id as Types.ObjectId),
