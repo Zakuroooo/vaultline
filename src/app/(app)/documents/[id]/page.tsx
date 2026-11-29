@@ -99,6 +99,7 @@ export default function DocumentPage() {
               </div>
             )}
           </Card>
+          {doc.type === "csv" && <CsvPanel id={id} version={doc.latestVersionNo!} />}
           {doc.actions.share && <SharePanel id={id} isAdmin={me.role === "admin"} ownerId={doc.owner!.id} />}
           {doc.actions.manageLinks && <LinksPanel id={id} />}
         </div>
@@ -217,6 +218,36 @@ function LinksPanel({ id }: { id: string }) {
             </li>
           ))}
         </ul>
+      )}
+    </Card>
+  );
+}
+
+type CsvSummary = { available: true; rowCount: number; columnCount: number; columns: string[] } | { available: false; reason: string };
+
+/** Stats from the separate csv-inspector service; shows a clear "unavailable" state if that service is down. */
+function CsvPanel({ id, version }: { id: string; version: number }) {
+  const [s, setS] = useState<CsvSummary | null>(null);
+  const [error, setError] = useState("");
+  const load = useCallback(() => {
+    setS(null);
+    setError("");
+    api<CsvSummary>(`/api/documents/${id}/csv-summary`).then(setS).catch((e) => setError((e as Error).message));
+  }, [id]);
+  useEffect(() => { load(); }, [load, version]);
+  return (
+    <Card>
+      <h2 className="mb-2 text-sm font-semibold">CSV inspector</h2>
+      {error ? <Alert>{error}</Alert> : !s ? <Spinner label="Inspecting…" /> : s.available ? (
+        <div className="space-y-1 text-sm">
+          <p>{s.rowCount} rows · {s.columnCount} columns</p>
+          <div className="flex flex-wrap gap-1">{s.columns.map((c, i) => <Badge key={i}>{c || "(blank)"}</Badge>)}</div>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <Alert kind="info">Unavailable: {s.reason}. The rest of the document still works.</Alert>
+          <Button variant="secondary" onClick={load}>Try again</Button>
+        </div>
       )}
     </Card>
   );

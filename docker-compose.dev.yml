@@ -3,3 +3,7 @@ services:
   mongo:
     ports:
       - "127.0.0.1:27017:27017"
+  csv-inspector:
+    build: ./services/csv-inspector
+    ports:
+      - "127.0.0.1:4001:4001"
