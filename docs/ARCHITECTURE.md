@@ -94,6 +94,35 @@ erDiagram
   `$or`). Pagination is `skip/limit` now; at large scale switch to a keyset cursor on `(updatedAt,_id)`. Filename search uses a
   prefix/contains regex on a lowercased field; at scale use a text or Atlas Search index.
 
+**Evidence: `npm run explain`** (2,000 docs, 20 owners, 10 groups, MongoDB 7, `explain("executionStats")`):
+
+| Query | Plan (winning) | Keys examined | Docs examined | Returned | ms |
+|---|---|---|---|---|---|
+| Editor list (own + shared), page 1 | LIMIT → SORT_MERGE → FETCH → IXSCAN(acl.principalId_1_deletedAt_1_updatedAt_-1__id_-1) → FETCH → IXSCAN(ownerId_1_deletedAt_1_updatedAt_-1__id_-1) | 20 | 20 | 20 | 0 |
+| Viewer list via ACL + 2 groups, page 1 | LIMIT → SORT_MERGE → FETCH → IXSCAN(acl.principalId_1_deletedAt_1_updatedAt_-1__id_-1) → FETCH → IXSCAN(acl.principalId_1_deletedAt_1_updatedAt_-1__id_-1) → FETCH → IXSCAN(acl.principalId_1_deletedAt_1_updatedAt_-1__id_-1) → FETCH → IXSCAN(ownerId_1_deletedAt_1_updatedAt_-1__id_-1) | 23 | 23 | 20 | 0 |
+| Viewer count (same filter) | PROJECTION_DEFAULT → OR → IXSCAN(acl.principalId_1_deletedAt_1_updatedAt_-1__id_-1) → IXSCAN(ownerId_1_deletedAt_1_updatedAt_-1__id_-1) | 185 | 0 | 173 | 1 |
+| Admin list (all active), page 1 | LIMIT → FETCH → IXSCAN(deletedAt_1_updatedAt_-1__id_-1) | 20 | 20 | 20 | 0 |
+| Temp link lookup by token hash | EXPRESS_IXSCAN(tokenHash_1) | 1 | 1 | 1 | 0 |
+| Active links for one document | FETCH → IXSCAN(docId_1_createdAt_-1) | 4 | 4 | 4 | 0 |
+| Version history (50 versions) | FETCH → IXSCAN(docId_1_versionNo_1) | 50 | 50 | 50 | 0 |
+
+How to read it:
+- Every query is an **IXSCAN** (index scan); none is a COLLSCAN.
+- The list pages use **SORT_MERGE**: each `$or` branch is read from its own compound index, already in
+  `(updatedAt desc, _id desc)` order, and Mongo merges them. There is no in-memory sort, and it stops after 20 rows,
+  so keys examined ≈ rows returned (20–23) whether there are 2,000 documents or 2 million.
+- The indexes are `{ownerId, deletedAt, updatedAt, _id}`, `{acl.principalId, deletedAt, updatedAt, _id}`
+  (multikey) and `{deletedAt, updatedAt, _id}` for the admin's empty filter.
+
+**Trade-offs, written down rather than built:**
+- *Filename search* uses an unanchored, case-insensitive regex on `filenameLower`. That means scanning index entries,
+  not seeking one, which is fine at this size. At scale: Atlas Search or a text index, or prefix-only search (anchored
+  regex → index seek).
+- *Pagination* uses `skip/limit`, and deep pages get slower because skipped rows are still walked. Next step: cursor
+  pagination on `(updatedAt, _id)`, which the same indexes already support.
+- *Counts* (`countDocuments`) run on every page. The count is index-only (0 docs examined above) but grows with the
+  user's visible set. At scale: cache per user for a few seconds, or show "100+".
+
 ## 3. How every request is authorized (and how no route can forget)
 
 - **Authentication:** `withAuth(handler)` wraps every Route Handler. It reads the `sid` cookie, hashes it, finds the session,

@@ -29,6 +29,11 @@
 | D23 | Tests call the real Route Handlers against a real Mongo test DB | Tests the exact path users hit, including `withAuth` | Mocking Mongo (would hide query bugs in `visibleFilter`) |
 | D24 | Tailwind + hand-written components, client-side fetch to our API | No downloads mid-round; UI uses the same API the tests cover | Server Actions (second code path to secure); component library |
 | D25 | Local disk behind a `Storage` interface | Required local now; S3/MinIO later without touching callers | Calling `fs` everywhere |
+| D26 | Compound indexes = filter + sort + `_id` tie-breaker in the same direction (`{ownerId, deletedAt, updatedAt, _id}`, `{acl.principalId, …}`, `{deletedAt, …}`) | List pages become SORT_MERGE over index scans: no in-memory sort, about 20 keys examined per page at any size (proved with `npm run explain`) | 2-field indexes (Mongo would sort the user's whole visible set in memory) |
+| D27 | Load the user and their groups **in parallel** after the session lookup; **never cache** them | 2 DB round trips per request instead of 3. Caching would break "role/group changes apply on the next action" (5.3/5.4) | Caching the role in the session or a JWT |
+| D28 | Orphan sweep: batched `distinct(docId)` check + one indexed `Version.exists({storageKey})` per file (`storageKey` unique) | Memory stays bounded; the old version loaded every Version and every Document id | Full-collection scans in memory |
+| D29 | ShareLink index `{docId, createdAt}` | "Active links for this doc, newest first" is one index range | Single `docId` index plus an in-memory sort |
+| D30 | Search, pagination and counts kept simple (regex, skip, countDocuments) and written up as trade-offs | Correct and fast at this size; the scale path is documented in ARCHITECTURE §2 | Building Atlas Search or cursor pagination inside the time-box |
 
 ## AI-code corrections
 Every AI suggestion I corrected or rejected (with the reason and how it was caught) is logged in [AI-WORKFLOW.md](AI-WORKFLOW.md#ai-output-i-corrected-or-rejected). That includes guidance from my second Claude chat: switching from optimistic locking to an atomic counter, cutting the planning time, and not deploying to Vercel because its disk is ephemeral and the brief keeps files on local disk.

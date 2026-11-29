@@ -77,9 +77,9 @@ const documentSchema = new Schema(
 );
 // Compound indexes = filter fields + the default sort (updatedAt desc), so list pages are index scans
 // with no in-memory sort. One per branch of visibleFilter's $or, plus one for the admin's empty filter.
-documentSchema.index({ ownerId: 1, deletedAt: 1, updatedAt: -1 });
-documentSchema.index({ "acl.principalId": 1, deletedAt: 1, updatedAt: -1 });
-documentSchema.index({ deletedAt: 1, updatedAt: -1 });
+documentSchema.index({ ownerId: 1, deletedAt: 1, updatedAt: -1, _id: -1 });
+documentSchema.index({ "acl.principalId": 1, deletedAt: 1, updatedAt: -1, _id: -1 });
+documentSchema.index({ deletedAt: 1, updatedAt: -1, _id: -1 });
 documentSchema.index({ purgeAt: 1 });
 export type DocumentDoc = InferSchemaType<typeof documentSchema> & { _id: Types.ObjectId };
 export const DocumentModel = model("Document", documentSchema);

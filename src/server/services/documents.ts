@@ -95,7 +95,8 @@ export async function listDocuments(ctx: AuthContext, rawQuery: Record<string, s
   const sortField = q.sort === "filename" ? "filenameLower" : q.sort;
   const [docs, total] = await Promise.all([
     DocumentModel.find(filter)
-      .sort({ [sortField]: q.order === "asc" ? 1 : -1, _id: 1 })
+      // _id as tie-breaker in the SAME direction, so the default sort is fully covered by the compound indexes
+      .sort({ [sortField]: q.order === "asc" ? 1 : -1, _id: q.order === "asc" ? 1 : -1 })
       .skip((q.page - 1) * q.limit)
       .limit(q.limit)
       .lean<DocumentDoc[]>(),

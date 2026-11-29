@@ -18,8 +18,12 @@ Pre-round: the night before, I used the same tool to set up Docker and prepare a
 | 6 | Kept the starter's Next 16 `cacheComponents`/partial prefetching | Dev server errored ("could not validate instant navigation", `useParams` outside Suspense). These per-user pages don't need prerendering, so I turned both off |
 | 7 | Compose published Mongo on 27017 | Would fail `docker compose up` on a reviewer machine already running Mongo, so I moved the port to a dev-only `docker-compose.dev.yml` |
 | 8 | Test helper sent FormData without Content-Length | After fix #5, every upload test returned 411. Browsers always send the header, so I made the helper serialise the body like a browser |
+| 9 | DB pass from my guidance chat: compound indexes, parallel auth lookups, a scalable orphan sweep, explain evidence | Applied each one as a separate commit, with tests after each. My first compound indexes still caused an in-memory sort, because the list sorted by `_id` ascending as a tie-breaker. I fixed it by putting `_id` in the index and sorting it in the same direction. The `explain` output proved it (SORT_MERGE, 20 keys per page) |
+| 10 | My `explain` seed script marked every 20th doc as deleted, which happened to be **all** of Bob's docs, so the "editor list" showed 0 rows | Noticed the 0 in the table, changed the deletion pattern, and reran |
+| 11 | Guidance chat: don't deploy to Vercel | Agreed: its disk is wiped between requests and the brief wants files on local disk. I run it locally and with Docker instead |
 
 ## How I verified
 - `npm test`: 93 tests pass (authz unit matrix, integration tests on real routes plus Mongo, route-wrapping guard).
 - Manual checks in the browser as Bob and David: list, detail, versions, sharing, link creation, the guest view, expiry while viewing (forced `expiresAt` into the past in Mongo; the open page switched to "Link expired" within 10 s), trash and tombstone, and the 404 for a private doc. Screenshots are in `docs/screenshots/`.
-- Fresh clone + `docker compose up --build` — result: …
+- Fresh `git clone` of the public repo, then `docker compose up --build`: Mongo healthy, web healthy, demo users seeded, Alice can log in (repeated after the last commit).
+- `npm run explain`: every hot query is an index scan (table in ARCHITECTURE §2).
