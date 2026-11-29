@@ -13,9 +13,13 @@ Pre-round: the night before, I used the same tool to set up Docker and prepare a
 | 1 | Planning: optimistic locking (read latest, insert N+1, retry on duplicate) for simultaneous versions | A second Claude chat (my guidance session) pointed out it only works with a retry loop; switched to an atomic `$inc` counter + unique index. That chat is part of my AI history too. |
 | 2 | Planning: PRD/TRD/edge-case docs and class diagrams up front | Guidance chat flagged that they cost time and aren't graded; I kept the ones already written but capped further planning |
 | 3 | `getAccess()` for owners: `min("manage", roleCap)` | My unit test "owner editor manages own doc" failed: it returned `edit`, so Bob couldn't delete/share his own doc. Fixed: owner → `manage`, or `view` if demoted to viewer |
-| 4 | | |
+| 4 | `assertCan` returned 404 for every action on a trashed doc a user could see as a tombstone | Integration test (David tries to restore) expected 403: he can see the row, so "forbidden" is honest; content reads stay 404 |
+| 5 | Upload size check trusted `Content-Length` only, and the orphan sweep read documents before versions | Automated security review flagged both. Now uploads without Content-Length get 411, the permission check runs before the body is read, and the sweep reads versions first and only removes rows older than 1 h |
+| 6 | Kept the starter's Next 16 `cacheComponents`/partial prefetching | Dev server errored ("could not validate instant navigation", `useParams` outside Suspense). These per-user pages don't need prerendering, so I turned both off |
+| 7 | Compose published Mongo on 27017 | Would fail `docker compose up` on a reviewer machine already running Mongo, so I moved the port to a dev-only `docker-compose.dev.yml` |
+| 8 | Test helper sent FormData without Content-Length | After fix #5, every upload test returned 411. Browsers always send the header, so I made the helper serialise the body like a browser |
 
 ## How I verified
-- `npm test` (authz matrix + feature tests) — result: …
-- Manual checks in the browser as each seeded user — screenshots in `docs/screenshots/`.
+- `npm test`: 93 tests pass (authz unit matrix, integration tests on real routes plus Mongo, route-wrapping guard).
+- Manual checks in the browser as Bob and David: list, detail, versions, sharing, link creation, the guest view, expiry while viewing (forced `expiresAt` into the past in Mongo; the open page switched to "Link expired" within 10 s), trash and tombstone, and the 404 for a private doc. Screenshots are in `docs/screenshots/`.
 - Fresh clone + `docker compose up --build` — result: …
