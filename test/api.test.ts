@@ -27,7 +27,8 @@ import * as members from "@/app/api/admin/groups/[id]/members/route";
 import * as memberOne from "@/app/api/admin/groups/[id]/members/[userId]/route";
 import * as me from "@/app/api/auth/me/route";
 import { DocumentModel, Group, ShareLink, Version } from "@/server/models";
-import { purgeExpiredTrash } from "@/server/jobs";
+import { purgeExpiredTrash, sweepOrphans } from "@/server/jobs";
+import { storage } from "@/server/storage";
 
 type Who = "alice" | "bob" | "charlie" | "david";
 let users: Record<string, Types.ObjectId>;
@@ -318,5 +319,27 @@ describe("role changes take effect on the next request (same session)", () => {
   });
   it("non-admins cannot list users or change roles", async () => {
     for (const w of ["bob", "charlie", "david"] as Who[]) expect((await call(adminUsers.GET, { cookie: cookies[w] })).status).toBe(403);
+  });
+});
+
+describe("orphan sweeper (crash recovery)", () => {
+  it("removes unreferenced files and versions of missing documents, keeps everything referenced", async () => {
+    const live = (await upload("bob", "keep.txt", "keep me")).body!.id;
+    const liveKey = (await Version.findOne({ docId: live }).lean())!.storageKey;
+    const orphanKey = await storage().put(Buffer.from("crashed before DB insert"));
+    const ghostDoc = new Types.ObjectId();
+    const ghostKey = await storage().put(Buffer.from("doc row deleted, version row left"));
+    await Version.create({ docId: ghostDoc, versionNo: 1, storageKey: ghostKey, size: 1, mime: "text/plain", uploadedBy: users.Bob, createdAt: new Date(Date.now() - 10_000) });
+
+    // Fresh files/rows are protected by the cutoff (in-flight uploads)
+    expect(await sweepOrphans(3600_000)).toEqual({ danglingVersions: 0, orphanFiles: 0 });
+
+    const r = await sweepOrphans(0);
+    expect(r.danglingVersions).toBe(1);
+    expect(r.orphanFiles).toBeGreaterThanOrEqual(2);
+    await expect(fs.access(path.resolve(process.env.STORAGE_DIR!, orphanKey))).rejects.toThrow();
+    await expect(fs.access(path.resolve(process.env.STORAGE_DIR!, ghostKey))).rejects.toThrow();
+    await expect(fs.access(path.resolve(process.env.STORAGE_DIR!, liveKey))).resolves.toBeUndefined();
+    expect(await Version.exists({ docId: ghostDoc })).toBeNull();
   });
 });

@@ -13,28 +13,38 @@ export async function purgeExpiredTrash(now = new Date()) {
 }
 
 /**
- * Clean up after crashes: delete files no Version points to (older than 1 h, so in-flight uploads are safe),
- * and Version rows whose document no longer exists.
+ * Clean up after crashes, without loading whole collections into memory:
+ *  1) Version rows whose document no longer exists (a crash in the middle of a permanent delete) — checked per batch of docIds.
+ *  2) Files on disk that no Version references (a crash between writing the file and inserting the Version) —
+ *     one indexed `exists` check per file (storageKey is unique-indexed).
+ * Only rows/files older than the cutoff are touched, so in-flight uploads are never removed.
  */
-export async function sweepOrphans(olderThanMs = 3600_000) {
+export async function sweepOrphans(olderThanMs = 3600_000, batchSize = 500) {
   await connectDb();
-  // Read versions FIRST, then documents, and only touch rows older than the threshold,
-  // so a document created between the two reads can't make its fresh versions look dangling.
   const cutoff = new Date(Date.now() - olderThanMs);
-  const versions = await Version.find({}, { docId: 1, storageKey: 1, createdAt: 1 }).lean();
-  const docIds = new Set((await DocumentModel.find({}, { _id: 1 }).lean()).map((d) => String(d._id)));
-  const dangling = versions.filter((v) => !docIds.has(String(v.docId)) && v.createdAt < cutoff);
-  if (dangling.length) await Version.deleteMany({ _id: { $in: dangling.map((v) => v._id) } });
-  const danglingIds = new Set(dangling.map((v) => String(v._id)));
-  const referenced = new Set(versions.filter((v) => !danglingIds.has(String(v._id))).map((v) => v.storageKey));
-  let removed = 0;
-  for (const f of await storage().listKeys()) {
-    if (!referenced.has(f.key) && Date.now() - f.mtimeMs > olderThanMs) {
-      await storage().delete(f.key);
-      removed++;
+
+  let danglingVersions = 0;
+  const docIds = await Version.distinct("docId", { createdAt: { $lt: cutoff } });
+  for (let i = 0; i < docIds.length; i += batchSize) {
+    const batch = docIds.slice(i, i + batchSize);
+    const existing = new Set((await DocumentModel.find({ _id: { $in: batch } }, { _id: 1 }).lean()).map((d) => String(d._id)));
+    const missing = batch.filter((id) => !existing.has(String(id)));
+    if (missing.length) {
+      const r = await Version.deleteMany({ docId: { $in: missing }, createdAt: { $lt: cutoff } });
+      danglingVersions += r.deletedCount;
     }
   }
-  return { danglingVersions: dangling.length, orphanFiles: removed };
+
+  // Runs after step 1, so files of the dangling versions just removed are cleaned up here too.
+  let orphanFiles = 0;
+  for (const f of await storage().listKeys()) {
+    if (Date.now() - f.mtimeMs <= olderThanMs) continue;
+    if (!(await Version.exists({ storageKey: f.key }))) {
+      await storage().delete(f.key);
+      orphanFiles++;
+    }
+  }
+  return { danglingVersions, orphanFiles };
 }
 
 const g = globalThis as unknown as { jobsStarted?: boolean };
