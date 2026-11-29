@@ -6,7 +6,7 @@ export default defineConfig({
   test: {
     // Integration tests use a separate database and storage folder so they never touch demo data.
     env: {
-      MONGODB_URI: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017/securedocs_test",
+      MONGODB_URI: process.env.TEST_MONGODB_URI ?? "mongodb://127.0.0.1:27017/vaultline_test",
       STORAGE_DIR: "./.test-storage",
       SEED_PASSWORD: "password123",
     },

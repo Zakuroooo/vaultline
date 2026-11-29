@@ -1,7 +1,7 @@
-# Secure Document Workspace
+# Vaultline
 
 ## Overview
-A web app where people upload, version and share **PDF / CSV / TXT** documents. Every access decision is made on the
+**Vaultline** is a secure document workspace: a web app where people upload, version and share **PDF / CSV / TXT** documents. Every access decision is made on the
 server, based on the user's **role** (Admin / Editor / Viewer) and the **per-document grants** given to people or groups.
 It includes trash with restore, temporary view-only links, role and group changes that apply immediately, safe
 simultaneous version uploads, an admin audit log, and a one-command automated authorization test suite.

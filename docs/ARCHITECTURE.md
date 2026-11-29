@@ -1,4 +1,4 @@
-# ARCHITECTURE — Secure Document Workspace
+# ARCHITECTURE — Vaultline
 
 Written before and during the build (see git history). Answers the 10 questions from the brief, then the threat model.
 

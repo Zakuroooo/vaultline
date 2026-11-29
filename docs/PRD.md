@@ -1,4 +1,4 @@
-# PRD — Secure Document Workspace
+# PRD — Vaultline
 
 ## Problem
 A team needs one place to upload, find, version and share documents, where **who can see and do what** is always correct:

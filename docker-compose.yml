@@ -14,7 +14,7 @@ services:
   web:
     build: .
     environment:
-      MONGODB_URI: mongodb://mongo:27017/securedocs
+      MONGODB_URI: mongodb://mongo:27017/vaultline
       STORAGE_DIR: /data/storage
       SEED_PASSWORD: ${SEED_PASSWORD:-password123}
       SEED_ON_START: "true"

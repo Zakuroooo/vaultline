@@ -84,8 +84,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const sidebar = (
     <div className="flex h-full flex-col gap-6 p-3">
       <Link href="/documents" className="flex items-center gap-2 px-2.5 pt-2 font-semibold text-white" onClick={() => setOpen(false)}>
-        <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand text-[13px]" aria-hidden="true">S</span>
-        SecureDocs
+        <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand text-[13px]" aria-hidden="true">V</span>
+        Vaultline
       </Link>
       <nav aria-label="Main" className="flex flex-col gap-6">
         <Suspense><NavList items={MAIN} onNavigate={() => setOpen(false)} /></Suspense>
@@ -117,7 +117,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         {/* Mobile top bar + slide-in menu */}
         <div className="flex items-center justify-between border-b border-line bg-card px-4 py-3 md:hidden">
-          <span className="font-semibold">SecureDocs</span>
+          <span className="font-semibold">Vaultline</span>
           <button onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open} className="rounded-md p-2 hover:bg-subtle">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
           </button>

@@ -37,8 +37,8 @@ export default function LoginPage() {
   return (
     <div className="flex min-h-screen items-center justify-center p-4">
       <Card className="w-full max-w-sm">
-        <h1 className="mb-1 text-xl font-semibold">Secure Document Workspace</h1>
-        <p className="mb-4 text-sm text-muted">Sign in to continue</p>
+        <h1 className="mb-1 text-xl font-semibold">Vaultline</h1>
+        <p className="mb-4 text-sm text-muted">Secure document workspace · sign in to continue</p>
         <form onSubmit={submit} className="space-y-3">
           <label className="block text-sm">
             Email

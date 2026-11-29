@@ -27,6 +27,7 @@ Pre-round: the night before, I used the same tool to set up Docker and prepare a
 | 15 | Share audit entries showed only a name | Security review: keep the immutable principal type and id, and add the name as context |
 | 16 | Guidance chat: build the optional extras in order (audit log → CSV service → MinIO), check every requirement with evidence | Done; `docs/REQUIREMENTS-CHECK.md` |
 | 17 | Guidance chat: UI polish pass (sidebar, chips, drag-drop upload, tabs, skeletons), reusing my FollowUp app's design tokens | Done without new UI libraries; Stitch skipped (time). Problems I caught in the browser: new colour tokens didn't apply until the dev server restarted with a clean `.next`; at 1024 px the size column wrapped and row actions were clipped. I turned the actions into labelled icon buttons and hid lower-priority columns on narrow screens. Checked as Alice and David, at desktop and mobile width |
+| 18 | Guidance chat: rename the product to **Vaultline** (repo, folder, UI, docs) | Done: `gh repo rename` (GitHub redirects the old URL), titles, sidebar and login, README, DB names; the brief's term "secure document workspace" is kept as a description |
 
 ## How I verified
 - `npm test`: 93 tests pass (authz unit matrix, integration tests on real routes plus Mongo, route-wrapping guard).

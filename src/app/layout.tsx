@@ -3,8 +3,8 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Secure Document Workspace",
-  description: "Upload, version and share documents with role-based access",
+  title: "Vaultline",
+  description: "Vaultline: upload, version and share documents with role-based access",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

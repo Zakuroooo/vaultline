@@ -6,7 +6,7 @@ import mongoose, { Types } from "mongoose";
 import { visibleFilter, type AuthContext } from "../src/server/authz";
 import { DocumentModel, Group, ShareLink, User, Version } from "../src/server/models";
 
-const uri = (process.env.MONGODB_URI ?? "mongodb://127.0.0.1:27017/securedocs").replace(/\/[^/?]+(\?|$)/, "/securedocs_explain$1");
+const uri = (process.env.MONGODB_URI ?? "mongodb://127.0.0.1:27017/vaultline").replace(/\/[^/?]+(\?|$)/, "/vaultline_explain$1");
 const N = 2000;
 
 type Plan = { stage?: string; inputStage?: Plan; inputStages?: Plan[]; queryPlan?: Plan; indexName?: string };
