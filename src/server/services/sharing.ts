@@ -84,7 +84,7 @@ export async function grant(ctx: AuthContext, id: string, body: unknown) {
       { $push: { acl: { principalType, principalId, level, grantedBy: ctx.user._id, grantedAt: now } } },
     );
   }
-  await audit(ctx, "share_grant", doc, `${targetName} → can ${level}`);
+  await audit(ctx, "share_grant", doc, `${principalType} ${String(principalId)} (${targetName}) → can ${level}`);
   return listShares(ctx, id);
 }
 

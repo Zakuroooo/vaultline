@@ -12,7 +12,7 @@ export type CsvSummary =
  * we return { available: false } instead of failing — the rest of the page keeps working.
  */
 export async function inspectCsv(ctx: AuthContext, id: string): Promise<CsvSummary> {
-  const { doc, data } = await readVersion(ctx, id);
+  const { doc, data } = await readVersion(ctx, id, undefined, "preview", "CSV inspector");
   if (doc.type !== "csv") throw badRequest("Only CSV documents can be inspected");
   const base = process.env.CSV_INSPECTOR_URL;
   if (!base) return { available: false, reason: "CSV inspector service is not configured" };

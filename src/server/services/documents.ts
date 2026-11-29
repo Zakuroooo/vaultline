@@ -165,14 +165,14 @@ export async function listVersions(ctx: AuthContext, id: string) {
   }));
 }
 
-/** `logAs: "download"` only for real downloads; inline previews and internal reads (CSV inspector) are not logged. */
-export async function readVersion(ctx: AuthContext, id: string, versionNo?: number, logAs: "download" | null = null) {
+/** Every content read is audited (fail closed): "download" by default, "preview" for inline views and the CSV inspector. */
+export async function readVersion(ctx: AuthContext, id: string, versionNo?: number, logAs: "download" | "preview" = "download", detail = "") {
   const doc = await loadForContent(ctx, id);
   const no = versionNo ?? doc.latestVersionNo;
   const v = await Version.findOne({ docId: doc._id, versionNo: no }).lean();
   if (!v) throw notFound("Version not found");
   const data = await storage().get(v.storageKey);
-  if (logAs) await audit(ctx, logAs, doc, `v${v.versionNo}`);
+  await audit(ctx, logAs, doc, `v${v.versionNo}${detail ? ` · ${detail}` : ""}`);
   return { doc, version: v, data };
 }
 

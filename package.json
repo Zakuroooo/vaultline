@@ -12,6 +12,7 @@
     "explain": "tsx --env-file-if-exists=.env.local scripts/explain.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1179.0",
     "bcryptjs": "^3.0.3",
     "mongoose": "^9.13.1",
     "next": "16.4.6",

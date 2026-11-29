@@ -7,7 +7,7 @@ import { Alert, Badge, Button, Empty, Spinner } from "@/components/ui";
 
 type Entry = { id: string; at: string; actor: string; action: string; docId: string | null; docName: string | null; detail: string };
 type Resp = { items: Entry[]; total: number; page: number; limit: number };
-const ACTIONS = ["", "login", "upload", "new_version", "download", "delete", "restore", "purge", "auto_purge", "share_grant", "share_revoke", "link_create", "link_revoke", "link_view", "role_change", "group_create", "group_delete", "group_add_member", "group_remove_member"];
+const ACTIONS = ["", "login", "upload", "new_version", "download", "preview", "delete", "restore", "purge", "auto_purge", "share_grant", "share_revoke", "link_create", "link_revoke", "link_view", "role_change", "group_create", "group_delete", "group_add_member", "group_remove_member"];
 
 export default function AuditPage() {
   const me = useMe();

@@ -50,8 +50,75 @@ export class LocalDiskStorage implements Storage {
   }
 }
 
+/**
+ * S3-compatible storage (MinIO locally, AWS S3 in production). Same interface, so nothing else changes.
+ * The bucket is private; the app streams bytes after its own permission check (no public URLs).
+ */
+export class S3Storage implements Storage {
+  private ready?: Promise<void>;
+  constructor(
+    private client: import("@aws-sdk/client-s3").S3Client,
+    private bucket: string,
+    private s3: typeof import("@aws-sdk/client-s3"),
+  ) {}
+
+  private ensureBucket() {
+    this.ready ??= this.client
+      .send(new this.s3.HeadBucketCommand({ Bucket: this.bucket }))
+      .then(() => undefined)
+      .catch(async () => {
+        await this.client.send(new this.s3.CreateBucketCommand({ Bucket: this.bucket })).catch(() => undefined);
+      });
+    return this.ready;
+  }
+
+  async put(data: Buffer) {
+    await this.ensureBucket();
+    const key = crypto.randomUUID();
+    // IfNoneMatch: never overwrite an existing object (same guarantee as the local "wx" flag).
+    await this.client.send(new this.s3.PutObjectCommand({ Bucket: this.bucket, Key: key, Body: data, IfNoneMatch: "*" }));
+    return key;
+  }
+
+  async get(key: string) {
+    const out = await this.client.send(new this.s3.GetObjectCommand({ Bucket: this.bucket, Key: key }));
+    return Buffer.from(await out.Body!.transformToByteArray());
+  }
+
+  async delete(key: string) {
+    await this.client.send(new this.s3.DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
+  }
+
+  async listKeys() {
+    await this.ensureBucket();
+    const out: { key: string; mtimeMs: number }[] = [];
+    let token: string | undefined;
+    do {
+      const page = await this.client.send(new this.s3.ListObjectsV2Command({ Bucket: this.bucket, ContinuationToken: token }));
+      for (const o of page.Contents ?? []) if (o.Key) out.push({ key: o.Key, mtimeMs: o.LastModified?.getTime() ?? 0 });
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
+    return out;
+  }
+}
+
 const g = globalThis as unknown as { storage?: Storage };
+
+/** STORAGE_DRIVER=s3 → S3/MinIO (S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY); default → local disk. */
 export function storage(): Storage {
-  g.storage ??= new LocalDiskStorage(path.resolve(process.env.STORAGE_DIR ?? "./storage"));
+  if (g.storage) return g.storage;
+  if (process.env.STORAGE_DRIVER === "s3") {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const s3 = require("@aws-sdk/client-s3") as typeof import("@aws-sdk/client-s3");
+    const client = new s3.S3Client({
+      endpoint: process.env.S3_ENDPOINT,
+      region: process.env.S3_REGION ?? "us-east-1",
+      forcePathStyle: true, // MinIO
+      credentials: { accessKeyId: process.env.S3_ACCESS_KEY ?? "", secretAccessKey: process.env.S3_SECRET_KEY ?? "" },
+    });
+    g.storage = new S3Storage(client, process.env.S3_BUCKET ?? "documents", s3);
+  } else {
+    g.storage = new LocalDiskStorage(path.resolve(process.env.STORAGE_DIR ?? "./storage"));
+  }
   return g.storage;
 }

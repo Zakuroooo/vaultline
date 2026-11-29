@@ -111,7 +111,7 @@ export const ShareLink = model("ShareLink", shareLinkSchema);
 
 // ---------- Audit log (admin-only view) ----------
 export const AUDIT_ACTIONS = [
-  "login", "upload", "new_version", "download", "delete", "restore", "purge", "auto_purge",
+  "login", "upload", "new_version", "download", "preview", "delete", "restore", "purge", "auto_purge",
   "share_grant", "share_revoke", "link_create", "link_revoke", "link_view", "role_change",
   "group_create", "group_delete", "group_add_member", "group_remove_member",
 ] as const;
