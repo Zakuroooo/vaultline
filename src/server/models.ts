@@ -75,8 +75,11 @@ const documentSchema = new Schema(
   },
   { timestamps: true },
 );
-documentSchema.index({ ownerId: 1, deletedAt: 1 });
-documentSchema.index({ "acl.principalId": 1, deletedAt: 1 });
+// Compound indexes = filter fields + the default sort (updatedAt desc), so list pages are index scans
+// with no in-memory sort. One per branch of visibleFilter's $or, plus one for the admin's empty filter.
+documentSchema.index({ ownerId: 1, deletedAt: 1, updatedAt: -1 });
+documentSchema.index({ "acl.principalId": 1, deletedAt: 1, updatedAt: -1 });
+documentSchema.index({ deletedAt: 1, updatedAt: -1 });
 documentSchema.index({ purgeAt: 1 });
 export type DocumentDoc = InferSchemaType<typeof documentSchema> & { _id: Types.ObjectId };
 export const DocumentModel = model("Document", documentSchema);
@@ -85,7 +88,7 @@ export const DocumentModel = model("Document", documentSchema);
 const versionSchema = new Schema({
   docId: { type: Schema.Types.ObjectId, ref: "Document", required: true },
   versionNo: { type: Number, required: true },
-  storageKey: { type: String, required: true },
+  storageKey: { type: String, required: true, unique: true }, // lets the sweeper check one file with an index seek
   size: { type: Number, required: true },
   mime: { type: String, required: true },
   uploadedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
@@ -96,11 +99,12 @@ export const Version = model("Version", versionSchema);
 
 // ---------- Temporary share link ----------
 const shareLinkSchema = new Schema({
-  docId: { type: Schema.Types.ObjectId, ref: "Document", required: true, index: true },
+  docId: { type: Schema.Types.ObjectId, ref: "Document", required: true },
   tokenHash: { type: String, required: true, unique: true },
   createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
   expiresAt: { type: Date, required: true },
   revokedAt: { type: Date, default: null },
   createdAt: { type: Date, default: () => new Date() },
 });
+shareLinkSchema.index({ docId: 1, createdAt: -1 }); // "links for this document, newest first"
 export const ShareLink = model("ShareLink", shareLinkSchema);

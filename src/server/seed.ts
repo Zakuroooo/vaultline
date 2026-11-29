@@ -2,7 +2,7 @@
 import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
 import { connectDb } from "./db";
-import { DocumentModel, Group, User, Version } from "./models";
+import { DocumentModel, Group, ShareLink, User, Version } from "./models";
 import { storage } from "./storage";
 
 export const DEMO_USERS = [
@@ -16,7 +16,7 @@ export async function seed() {
   await connectDb();
   const password = process.env.SEED_PASSWORD ?? "password123";
   const passwordHash = await bcrypt.hash(password, 10);
-  await Promise.all([User.syncIndexes(), DocumentModel.syncIndexes(), Version.syncIndexes(), Group.syncIndexes()]);
+  await Promise.all([User.syncIndexes(), DocumentModel.syncIndexes(), Version.syncIndexes(), Group.syncIndexes(), ShareLink.syncIndexes()]);
 
   const users: Record<string, mongoose.Types.ObjectId> = {};
   for (const u of DEMO_USERS) {
