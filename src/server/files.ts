@@ -1,5 +1,5 @@
 import type { FileType } from "./models";
-import { badRequest, tooLarge } from "./errors";
+import { HttpError, badRequest, tooLarge } from "./errors";
 
 export const MAX_BYTES = 5 * 1024 * 1024;
 const MIME: Record<FileType, string> = { pdf: "application/pdf", csv: "text/csv", txt: "text/plain" };
@@ -44,6 +44,10 @@ function isUtf8(buf: Buffer): boolean {
 
 /** Request body size pre-check, so a 50 MB upload is refused before we read it. */
 export function assertContentLength(req: Request) {
-  const len = Number(req.headers.get("content-length") ?? 0);
+  const raw = req.headers.get("content-length");
+  const len = Number(raw);
+  // Browsers always send Content-Length for form uploads; refuse unknown-length (chunked) bodies
+  // so a client can't stream an unbounded body past this check.
+  if (raw === null || !Number.isFinite(len) || len < 0) throw new HttpError(411, "Content-Length required");
   if (len > MAX_BYTES + 64 * 1024) throw tooLarge();
 }

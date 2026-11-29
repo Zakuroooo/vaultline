@@ -171,6 +171,11 @@ export async function readVersion(ctx: AuthContext, id: string, versionNo?: numb
 }
 
 // ---------- New version (simultaneous uploads safe) ----------
+/** Cheap check before reading a request body, so people without rights can't make us parse 5 MB. */
+export async function assertCanAddVersion(ctx: AuthContext, id: string) {
+  assertCan(ctx, await loadDoc(id), "newVersion");
+}
+
 export async function addVersion(ctx: AuthContext, id: string, file: CheckedFile) {
   const doc = await loadDoc(id);
   assertCan(ctx, doc, "newVersion");

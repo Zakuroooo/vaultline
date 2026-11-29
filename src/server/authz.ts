@@ -92,7 +92,9 @@ export function assertCan(ctx: AuthContext, doc: DocAccessInfo, action: Action):
   if (can(ctx, doc, action)) return;
   const level = getAccess(ctx, doc);
   if (level === "none") throw notFound();
-  if (doc.deletedAt && level !== "manage") throw notFound();
+  // Grantees see a trashed doc only as a tombstone: its content does not exist for them (404),
+  // but they can see the row, so management actions on it are plainly forbidden (403).
+  if (doc.deletedAt && level !== "manage" && (action === "view" || action === "viewTrashed")) throw notFound();
   throw forbidden();
 }
 

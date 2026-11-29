@@ -18,11 +18,15 @@ export async function purgeExpiredTrash(now = new Date()) {
  */
 export async function sweepOrphans(olderThanMs = 3600_000) {
   await connectDb();
+  // Read versions FIRST, then documents, and only touch rows older than the threshold,
+  // so a document created between the two reads can't make its fresh versions look dangling.
+  const cutoff = new Date(Date.now() - olderThanMs);
+  const versions = await Version.find({}, { docId: 1, storageKey: 1, createdAt: 1 }).lean();
   const docIds = new Set((await DocumentModel.find({}, { _id: 1 }).lean()).map((d) => String(d._id)));
-  const versions = await Version.find({}, { docId: 1, storageKey: 1 }).lean();
-  const dangling = versions.filter((v) => !docIds.has(String(v.docId)));
+  const dangling = versions.filter((v) => !docIds.has(String(v.docId)) && v.createdAt < cutoff);
   if (dangling.length) await Version.deleteMany({ _id: { $in: dangling.map((v) => v._id) } });
-  const referenced = new Set(versions.filter((v) => docIds.has(String(v.docId))).map((v) => v.storageKey));
+  const danglingIds = new Set(dangling.map((v) => String(v._id)));
+  const referenced = new Set(versions.filter((v) => !danglingIds.has(String(v._id))).map((v) => v.storageKey));
   let removed = 0;
   for (const f of await storage().listKeys()) {
     if (!referenced.has(f.key) && Date.now() - f.mtimeMs > olderThanMs) {
