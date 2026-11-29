@@ -55,16 +55,20 @@ export async function grant(ctx: AuthContext, id: string, body: unknown) {
   if (!Types.ObjectId.isValid(rawPid)) throw badRequest("Unknown user or group");
   const principalId = new Types.ObjectId(rawPid);
 
+  let targetName = "";
   if (principalType === "user") {
-    const target = await User.findById(principalId, { role: 1 }).lean();
+    const target = await User.findById(principalId, { role: 1, name: 1 }).lean();
     if (!target) throw badRequest("Unknown user");
+    targetName = target.name;
     assertGrantAllowed(
       ctx,
       { principalType, role: target.role, isOwner: doc.ownerId.equals(principalId), isSelf: ctx.user._id.equals(principalId) },
       level,
     );
   } else {
-    if (!(await Group.exists({ _id: principalId }))) throw badRequest("Unknown group");
+    const group = await Group.findById(principalId, { name: 1 }).lean();
+    if (!group) throw badRequest("Unknown group");
+    targetName = `group ${group.name}`;
     assertGrantAllowed(ctx, { principalType }, level);
   }
 
@@ -80,7 +84,7 @@ export async function grant(ctx: AuthContext, id: string, body: unknown) {
       { $push: { acl: { principalType, principalId, level, grantedBy: ctx.user._id, grantedAt: now } } },
     );
   }
-  await audit(ctx, "share_grant", doc, `${principalType} ${String(principalId)} → can ${level}`);
+  await audit(ctx, "share_grant", doc, `${targetName} → can ${level}`);
   return listShares(ctx, id);
 }
 
