@@ -265,6 +265,13 @@ Next: audit log UI, login rate limit, keyset pagination, MinIO storage, ClamAV s
 
 ---
 
+## Implementation notes added during the build
+- Uploads: `Content-Length` is required (411 otherwise) and capped before the body is read. For new versions, the permission
+  check runs **before** the body is parsed, so people without rights can't make the server read 5 MB.
+- Docker: the app seeds the demo users on start (`SEED_ON_START=true`, idempotent) via `instrumentation.ts`, which also
+  starts the purge/sweep timer. The default compose publishes no Mongo port; `docker-compose.dev.yml` adds it for local dev and tests.
+- The orphan sweep reads versions before documents and only touches rows and files older than 1 h, so in-flight uploads are safe.
+
 ## Threat model (short)
 1. **Guessing document IDs** (Charlie tries Bob's ObjectId) → every route resolves through `requireDoc`; invisible = 404. Tested.
 2. **Privilege escalation via sharing** (editor gives edit; edit to a viewer; viewer uploads) → role cap applied at read time and at
