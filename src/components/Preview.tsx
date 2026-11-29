@@ -23,17 +23,17 @@ export function Preview({ src, type, onError }: { src: string; type: string; onE
     return () => { cancelled = true; };
   }, [src, type, onError]);
 
-  if (type === "pdf") return <iframe src={src} title="PDF preview" className="h-[70vh] w-full rounded border border-slate-200" />;
+  if (type === "pdf") return <iframe src={src} title="PDF preview" className="h-[70vh] w-full rounded border border-line" />;
   if (error) return <Alert>{error}</Alert>;
   if (text === null) return <Spinner label="Loading preview…" />;
   if (type === "csv") {
     const rows = text.trim().split(/\r?\n/).slice(0, 200).map((l) => l.split(","));
     return (
-      <div className="max-h-[60vh] overflow-auto rounded border border-slate-200">
+      <div className="max-h-[60vh] overflow-auto rounded border border-line">
         <table className="w-full text-sm">
           <tbody>
             {rows.map((r, i) => (
-              <tr key={i} className={i === 0 ? "bg-slate-50 font-medium" : "border-t border-slate-100"}>
+              <tr key={i} className={i === 0 ? "bg-subtle font-medium" : "border-t border-line-2"}>
                 {r.map((c, j) => <td key={j} className="px-2 py-1">{c}</td>)}
               </tr>
             ))}
@@ -42,5 +42,5 @@ export function Preview({ src, type, onError }: { src: string; type: string; onE
       </div>
     );
   }
-  return <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded border border-slate-200 bg-slate-50 p-3 text-sm">{text}</pre>;
+  return <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded border border-line bg-subtle p-3 text-sm">{text}</pre>;
 }

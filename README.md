@@ -115,12 +115,13 @@ that would need DRM. Short expiry times and revocation are the real controls.
 - The audit log is written right after each action, not in the same transaction. A crash in between can lose an entry.
   It never blocks the action.
 - MinIO storage was checked end to end with Docker. The automated tests run against local disk.
+- `eslint` reports React-hooks style warnings (setState inside effects for data loading). They are not bugs, and the build passes.
 
 ## Demo screenshots
 
 | | |
 |---|---|
-| Editor's list with upload | `docs/screenshots/01-bob-documents-list.jpg` |
+| Admin's document list (sidebar, search, type chips, file icons) | `docs/screenshots/01-admin-documents-list.jpg` |
 | Detail: preview, versions, sharing, temporary links | `docs/screenshots/02-document-detail-versions-sharing-links.jpg` |
 | Guest view through a temporary link (countdown) | `docs/screenshots/03-temp-link-guest-view.jpg` |
 | Same page after the link expired while open | `docs/screenshots/04-temp-link-expired-while-viewing.jpg` |
@@ -132,6 +133,13 @@ that would need DRM. Short expiry times and revocation are the real controls.
 | Admin: change roles | `docs/screenshots/10-admin-users-roles.jpg` |
 | Admin: groups | `docs/screenshots/11-admin-groups.jpg` |
 | Admin: audit log | `docs/screenshots/12-admin-audit-log.jpg` |
+| Detail page with tabs (Preview / Versions / CSV stats / Sharing / Links) | `docs/screenshots/13-detail-tabs-preview.jpg`, `15-detail-sharing-tab.jpg` |
+| Upload dialog with drag-and-drop and live validation | `docs/screenshots/14-upload-dropzone.jpg` |
+| Viewer: no upload, no admin, download only | `docs/screenshots/16-viewer-download-only.jpg` |
+| Empty state | `docs/screenshots/17-empty-state.jpg` |
+| Mobile: list and slide-in menu | `docs/screenshots/18-mobile-list.jpg`, `19-mobile-menu.jpg` |
+
+Screenshots 02–07 were taken before the final UI polish; the flows they show are unchanged.
 
 ## Optional extras built
 

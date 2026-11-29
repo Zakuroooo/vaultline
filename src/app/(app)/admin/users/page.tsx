@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useMe } from "@/components/AppShell";
-import { Alert, Empty, Spinner } from "@/components/ui";
+import { SkeletonRows, Alert, Empty, Spinner } from "@/components/ui";
 
 type U = { id: string; name: string; email: string; role: string };
 
@@ -29,20 +29,20 @@ export default function UsersPage() {
   if (me.role !== "admin") return <Empty title="Admins only" />;
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Users and roles</h1>
+      <h1 className="text-[22px] font-semibold tracking-tight">Users and roles</h1>
       {error && <Alert>{error}</Alert>}
       {msg && <Alert kind="success">{msg}</Alert>}
-      {users === null ? <Spinner /> : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+      {users === null ? <SkeletonRows rows={4} /> : (
+        <div className="card overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500"><tr><th className="px-3 py-2">Name</th><th className="px-3 py-2">Email</th><th className="px-3 py-2">Role</th></tr></thead>
+            <thead className="border-b border-line text-left text-xs text-muted"><tr><th className="px-3 py-2">Name</th><th className="px-3 py-2">Email</th><th className="px-3 py-2">Role</th></tr></thead>
             <tbody>
               {users.map((u) => (
-                <tr key={u.id} className="border-t border-slate-100">
+                <tr key={u.id} className="border-t border-line-2">
                   <td className="px-3 py-2">{u.name}</td>
                   <td className="px-3 py-2">{u.email}</td>
                   <td className="px-3 py-2">
-                    <select value={u.role} onChange={(e) => change(u, e.target.value)} className="rounded border border-slate-300 px-2 py-1" aria-label={`Role for ${u.name}`}>
+                    <select value={u.role} onChange={(e) => change(u, e.target.value)} className="rounded border border-line px-2 py-1" aria-label={`Role for ${u.name}`}>
                       <option value="admin">Admin</option><option value="editor">Editor</option><option value="viewer">Viewer</option>
                     </select>
                   </td>

@@ -1,5 +1,71 @@
 @import "tailwindcss";
 
-body {
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+/* Design tokens (adapted from my FollowUp app): calm graphite + near-white, one blue accent,
+   red only for destructive actions. Borders instead of heavy shadows. */
+:root {
+  --canvas: #f6f7f9;
+  --side: #0f1115;
+  --side-2: #1a1d23;
+  --side-muted: #9a9ca6;
+  --subtle: #f1f3f6;
+  --card: #ffffff;
+  --ink: #0a0a0c;
+  --ink-2: #3c3f48;
+  --muted: #6b6e78;
+  --line: #e6e8ee;
+  --line-2: #eef0f4;
+  --brand: #2b5cff;
+  --brand-ink: #1f4be0;
+  --brand-soft: #edf1ff;
+  --danger: #b4232f;
+  --danger-soft: #faf0f1;
+  --warn-soft: #fff7e6;
+  --ok: #157f4b;
+  --ok-soft: #eaf7f0;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-side: var(--side);
+  --color-side-2: var(--side-2);
+  --color-side-muted: var(--side-muted);
+  --color-subtle: var(--subtle);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-soft: var(--brand-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warn-soft: var(--warn-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 15px;
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection { background: var(--brand-soft); }
+  :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 6px; }
+}
+
+@utility card { @apply rounded-xl border border-line bg-card; }
+@utility field { @apply min-h-10 w-full rounded-lg border border-line bg-card px-3 text-[15px] text-ink placeholder:text-muted focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand-soft; }
+
+@keyframes shimmer { 0% { background-position: -400px 0; } 100% { background-position: 400px 0; } }
+@utility skeleton {
+  background: linear-gradient(90deg, var(--line-2) 0px, var(--subtle) 120px, var(--line-2) 240px);
+  background-size: 800px 100%;
+  animation: shimmer 1.2s linear infinite;
+  border-radius: 6px;
 }

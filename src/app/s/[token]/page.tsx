@@ -44,7 +44,7 @@ export default function SharedViewPage() {
       <div className="flex min-h-screen items-center justify-center p-4">
         <Card className="max-w-md text-center">
           <h1 className="text-xl font-semibold">Link expired</h1>
-          <p className="mt-2 text-sm text-slate-600">This view-only link has expired or was ended by its owner. Ask them for a new link.</p>
+          <p className="mt-2 text-sm text-ink-2">This view-only link has expired or was ended by its owner. Ask them for a new link.</p>
         </Card>
       </div>
     );

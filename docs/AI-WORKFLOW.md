@@ -26,6 +26,7 @@ Pre-round: the night before, I used the same tool to set up Docker and prepare a
 | 14 | Audit log, first version: every inline preview and CSV-inspector read was logged as "download" | Seen in the browser (8 "downloads" from 2 page views). The first fix skipped those reads entirely. The automated security review then flagged that as an audit bypass, so now every content read is logged (fail closed), with previews under their own `preview` action |
 | 15 | Share audit entries showed only a name | Security review: keep the immutable principal type and id, and add the name as context |
 | 16 | Guidance chat: build the optional extras in order (audit log → CSV service → MinIO), check every requirement with evidence | Done; `docs/REQUIREMENTS-CHECK.md` |
+| 17 | Guidance chat: UI polish pass (sidebar, chips, drag-drop upload, tabs, skeletons), reusing my FollowUp app's design tokens | Done without new UI libraries; Stitch skipped (time). Problems I caught in the browser: new colour tokens didn't apply until the dev server restarted with a clean `.next`; at 1024 px the size column wrapped and row actions were clipped. I turned the actions into labelled icon buttons and hid lower-priority columns on narrow screens. Checked as Alice and David, at desktop and mobile width |
 
 ## How I verified
 - `npm test`: 93 tests pass (authz unit matrix, integration tests on real routes plus Mongo, route-wrapping guard).
