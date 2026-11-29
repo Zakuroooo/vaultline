@@ -9,3 +9,5 @@ coverage/
 .DS_Store
 tsconfig.tsbuildinfo
 .test-storage/
+AGENTS.md
+CLAUDE.md
