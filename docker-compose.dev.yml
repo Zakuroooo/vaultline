@@ -1,0 +1,5 @@
+# Dev/test only: publish Mongo on localhost so `npm run dev` and `npm test` can reach it.
+services:
+  mongo:
+    ports:
+      - "127.0.0.1:27017:27017"

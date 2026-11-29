@@ -8,9 +8,8 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
-    # Exposed on localhost only, so `npm run dev` / `npm test` on the Mac can use it.
-    ports:
-      - "127.0.0.1:27017:27017"
+    # No host port here, so `docker compose up` never clashes with a Mongo you already run.
+    # For local dev/tests use: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d mongo
 
   web:
     build: .
