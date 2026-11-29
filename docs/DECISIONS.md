@@ -29,3 +29,6 @@
 | D23 | Tests call the real Route Handlers against a real Mongo test DB | Tests the exact path users hit, including `withAuth` | Mocking Mongo (would hide query bugs in `visibleFilter`) |
 | D24 | Tailwind + hand-written components, client-side fetch to our API | No downloads mid-round; UI uses the same API the tests cover | Server Actions (second code path to secure); component library |
 | D25 | Local disk behind a `Storage` interface | Required local now; S3/MinIO later without touching callers | Calling `fs` everywhere |
+
+## AI-code corrections
+Every AI suggestion I corrected or rejected (with the reason and how it was caught) is logged in [AI-WORKFLOW.md](AI-WORKFLOW.md#ai-output-i-corrected-or-rejected). That includes guidance from my second Claude chat: switching from optimistic locking to an atomic counter, cutting the planning time, and not deploying to Vercel because its disk is ephemeral and the brief keeps files on local disk.
