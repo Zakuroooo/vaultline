@@ -1,0 +1,31 @@
+services:
+  mongo:
+    image: mongo:7
+    volumes:
+      - mongodata:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # Exposed on localhost only, so `npm run dev` / `npm test` on the Mac can use it.
+    ports:
+      - "127.0.0.1:27017:27017"
+
+  web:
+    build: .
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/securedocs
+      STORAGE_DIR: /data/storage
+      SEED_PASSWORD: ${SEED_PASSWORD:-password123}
+    volumes:
+      - filedata:/data/storage
+    ports:
+      - "3000:3000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+volumes:
+  mongodata:
+  filedata:
