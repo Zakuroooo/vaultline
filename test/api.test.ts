@@ -57,6 +57,18 @@ afterAll(async () => {
   await mongoose.disconnect();
 });
 
+describe("README demo credentials", () => {
+  it.each(["alice", "bob", "charlie", "david"] as const)("%s@demo.test / password123 logs in", async (who) => {
+    await expect(loginAs(who)).resolves.toMatch(/^sid=/);
+  });
+  it("email is case- and whitespace-insensitive; wrong password is a 401", async () => {
+    const res = await call((await import("@/app/api/auth/login/route")).POST, { method: "POST", json: { email: "  ALICE@demo.test ", password: "password123" } });
+    expect(res.status).toBe(200);
+    const bad = await call((await import("@/app/api/auth/login/route")).POST, { method: "POST", json: { email: "alice@demo.test", password: "nope" } });
+    expect(bad.status).toBe(401);
+  });
+});
+
 describe("authentication", () => {
   it("no cookie → 401 on every protected route", async () => {
     expect((await call(docs.GET)).status).toBe(401);

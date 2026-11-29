@@ -2,7 +2,8 @@ import { z } from "zod";
 import { login, publicRoute, sessionCookie } from "@/server/auth";
 import { HttpError } from "@/server/errors";
 
-const Body = z.object({ email: z.string().email(), password: z.string().min(1) });
+// Trim before validating, so " alice@demo.test" (pasted with a space) is not rejected as an invalid email.
+const Body = z.object({ email: z.string().trim().toLowerCase().pipe(z.email()), password: z.string().min(1) });
 
 export const POST = publicRoute(async (req) => {
   const { email, password } = Body.parse(await req.json().catch(() => ({})));
