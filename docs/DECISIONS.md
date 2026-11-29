@@ -34,6 +34,8 @@
 | D28 | Orphan sweep: batched `distinct(docId)` check + one indexed `Version.exists({storageKey})` per file (`storageKey` unique) | Memory stays bounded; the old version loaded every Version and every Document id | Full-collection scans in memory |
 | D29 | ShareLink index `{docId, createdAt}` | "Active links for this doc, newest first" is one index range | Single `docId` index plus an in-memory sort |
 | D30 | Search, pagination and counts kept simple (regex, skip, countDocuments) and written up as trade-offs | Correct and fast at this size; the scale path is documented in ARCHITECTURE §2 | Building Atlas Search or cursor pagination inside the time-box |
+| D31 | DB connection cache keyed by `MONGODB_URI`; reconnect when it changes | Bug: after switching `.env.local` to Atlas, the dev server kept using the old local DB while seed wrote to Atlas, so the admin login failed | One global connection that never changes |
+| D32 | Login email is trimmed + lowercased before validation | Pasted emails with spaces or capitals should still work; stored emails are lowercase | Rejecting them as invalid |
 
 ## AI-code corrections
 Every AI suggestion I corrected or rejected (with the reason and how it was caught) is logged in [AI-WORKFLOW.md](AI-WORKFLOW.md#ai-output-i-corrected-or-rejected). That includes guidance from my second Claude chat: switching from optimistic locking to an atomic counter, cutting the planning time, and not deploying to Vercel because its disk is ephemeral and the brief keeps files on local disk.
