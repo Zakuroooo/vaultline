@@ -6,6 +6,7 @@ import { hashToken } from "../auth";
 import { badRequest, conflict, forbidden, gone, notFound } from "../errors";
 import { DocumentModel, Group, ROLES, ShareLink, User, type DocumentDoc } from "../models";
 import { parseId } from "./documents";
+import { audit } from "../audit";
 
 async function loadDoc(id: string) {
   const doc = await DocumentModel.findById(parseId(id)).lean<DocumentDoc>();
@@ -79,6 +80,7 @@ export async function grant(ctx: AuthContext, id: string, body: unknown) {
       { $push: { acl: { principalType, principalId, level, grantedBy: ctx.user._id, grantedAt: now } } },
     );
   }
+  await audit(ctx, "share_grant", doc, `${principalType} ${String(principalId)} → can ${level}`);
   return listShares(ctx, id);
 }
 
@@ -92,6 +94,7 @@ export async function revokeShare(ctx: AuthContext, id: string, principalType: s
     { $pull: { acl: { principalType, principalId: new Types.ObjectId(principalId) } } },
   );
   if (res.modifiedCount === 0) throw notFound("Share not found");
+  await audit(ctx, "share_revoke", doc, `${principalType} ${principalId}`);
 }
 
 // ---------- Temporary view-only links ----------
@@ -109,6 +112,7 @@ export async function createLink(ctx: AuthContext, id: string, body: unknown) {
     createdBy: ctx.user._id,
     expiresAt: new Date(Date.now() + ttlMinutes * 60_000),
   });
+  await audit(ctx, "link_create", doc, `expires in ${ttlMinutes} min`);
   return { id: String(link._id), path: `/s/${token}`, token, expiresAt: link.expiresAt };
 }
 
@@ -138,6 +142,7 @@ export async function revokeLink(ctx: AuthContext, id: string, linkId: string) {
     { $set: { revokedAt: new Date() } },
   );
   if (res.matchedCount === 0) throw notFound("Link not found");
+  await audit(ctx, "link_revoke", doc, `link ${linkId}`);
 }
 
 /** Checked on EVERY guest request: exists, not revoked, not expired, document not in trash. */
@@ -172,6 +177,7 @@ export async function createGroup(ctx: AuthContext, body: unknown) {
   const { name } = NameBody.parse(body);
   try {
     const g = await Group.create({ name, memberIds: [] });
+    await audit(ctx, "group_create", null, name);
     return { id: String(g._id), name: g.name, members: [] };
   } catch (err) {
     if ((err as { code?: number }).code === 11000) throw conflict("A group with this name already exists");
@@ -186,6 +192,7 @@ export async function deleteGroup(ctx: AuthContext, groupId: string) {
   if (res.deletedCount === 0) throw notFound("Group not found");
   // Access that came from this group disappears with it.
   await DocumentModel.updateMany({ "acl.principalId": gid }, { $pull: { acl: { principalType: "group", principalId: gid } } });
+  await audit(ctx, "group_delete", null, `group ${groupId}`);
 }
 
 export async function addMember(ctx: AuthContext, groupId: string, body: unknown) {
@@ -194,6 +201,7 @@ export async function addMember(ctx: AuthContext, groupId: string, body: unknown
   if (!Types.ObjectId.isValid(userId) || !(await User.exists({ _id: userId }))) throw badRequest("Unknown user");
   const res = await Group.updateOne({ _id: parseId(groupId) }, { $addToSet: { memberIds: new Types.ObjectId(userId) } });
   if (res.matchedCount === 0) throw notFound("Group not found");
+  await audit(ctx, "group_add_member", null, `group ${groupId} + user ${userId}`);
 }
 
 export async function removeMember(ctx: AuthContext, groupId: string, userId: string) {
@@ -202,6 +210,7 @@ export async function removeMember(ctx: AuthContext, groupId: string, userId: st
   const res = await Group.updateOne({ _id: parseId(groupId) }, { $pull: { memberIds: new Types.ObjectId(userId) } });
   if (res.matchedCount === 0) throw notFound("Group not found");
   if (res.modifiedCount === 0) throw notFound("Member not found");
+  await audit(ctx, "group_remove_member", null, `group ${groupId} − user ${userId}`);
   // No cache to clear: access is recomputed from the DB on the user's next request.
 }
 
@@ -229,6 +238,7 @@ export async function changeRole(ctx: AuthContext, userId: string, body: unknown
     throw conflict("There must be at least one admin");
   }
   await User.updateOne({ _id: target._id }, { $set: { role } });
+  await audit(ctx, "role_change", null, `${target.name}: ${target.role} → ${role}`);
   // Takes effect on the user's next request: withAuth reloads the role from the DB every time.
   return { id: String(target._id), name: target.name, email: target.email, role };
 }

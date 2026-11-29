@@ -2,13 +2,19 @@ import { connectDb } from "./db";
 import { DocumentModel, Version } from "./models";
 import { storage } from "./storage";
 import { purgeById } from "./services/documents";
+import { audit } from "./audit";
 
 /** Permanently remove documents whose 7 days in the trash are over (versions, links, files). */
 export async function purgeExpiredTrash(now = new Date()) {
   await connectDb();
-  const due = await DocumentModel.find({ deletedAt: { $ne: null }, purgeAt: { $lte: now } }, { _id: 1 }).lean();
+  const due = await DocumentModel.find({ deletedAt: { $ne: null }, purgeAt: { $lte: now } }, { _id: 1, filename: 1 }).lean();
   let purged = 0;
-  for (const d of due) if (await purgeById(d._id)) purged++;
+  for (const d of due) {
+    if (await purgeById(d._id)) {
+      purged++;
+      await audit({ system: true }, "auto_purge", d, "7 days in trash");
+    }
+  }
   return purged;
 }
 

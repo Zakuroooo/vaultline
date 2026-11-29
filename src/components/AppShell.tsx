@@ -23,7 +23,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const nav = [
     { href: "/documents", label: "Documents" },
     { href: "/trash", label: "Trash" },
-    ...(me.role === "admin" ? [{ href: "/admin/users", label: "Users" }, { href: "/admin/groups", label: "Groups" }] : []),
+    ...(me.role === "admin" ? [{ href: "/admin/users", label: "Users" }, { href: "/admin/groups", label: "Groups" }, { href: "/admin/audit", label: "Audit log" }] : []),
   ];
 
   async function logout() {

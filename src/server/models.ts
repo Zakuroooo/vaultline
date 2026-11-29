@@ -108,3 +108,24 @@ const shareLinkSchema = new Schema({
 });
 shareLinkSchema.index({ docId: 1, createdAt: -1 }); // "links for this document, newest first"
 export const ShareLink = model("ShareLink", shareLinkSchema);
+
+// ---------- Audit log (admin-only view) ----------
+export const AUDIT_ACTIONS = [
+  "login", "upload", "new_version", "download", "delete", "restore", "purge", "auto_purge",
+  "share_grant", "share_revoke", "link_create", "link_revoke", "link_view", "role_change",
+  "group_create", "group_delete", "group_add_member", "group_remove_member",
+] as const;
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+const auditSchema = new Schema({
+  at: { type: Date, default: () => new Date() },
+  actorId: { type: Schema.Types.ObjectId, ref: "User", default: null }, // null = guest link or system job
+  actorName: { type: String, required: true },
+  action: { type: String, enum: AUDIT_ACTIONS, required: true },
+  docId: { type: Schema.Types.ObjectId, default: null },
+  docName: { type: String, default: null },
+  detail: { type: String, default: "" },
+});
+auditSchema.index({ at: -1 });
+auditSchema.index({ action: 1, at: -1 });
+auditSchema.index({ docId: 1, at: -1 });
+export const AuditLog = model("AuditLog", auditSchema);

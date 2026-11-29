@@ -5,6 +5,7 @@ import { conflict, forbidden, notFound } from "../errors";
 import { DocumentModel, FILE_TYPES, ShareLink, User, Version, type DocumentDoc } from "../models";
 import { storage } from "../storage";
 import type { CheckedFile } from "../files";
+import { audit } from "../audit";
 
 export const TRASH_DAYS = 7;
 
@@ -128,6 +129,7 @@ export async function createDocument(ctx: AuthContext, file: CheckedFile) {
       await DocumentModel.deleteOne({ _id: doc._id });
       throw err;
     }
+    await audit(ctx, "upload", doc, `${file.type.toUpperCase()}, ${file.data.length} bytes`);
     return getDocument(ctx, String(doc._id));
   } catch (err) {
     await storage().delete(key);
@@ -168,7 +170,9 @@ export async function readVersion(ctx: AuthContext, id: string, versionNo?: numb
   const no = versionNo ?? doc.latestVersionNo;
   const v = await Version.findOne({ docId: doc._id, versionNo: no }).lean();
   if (!v) throw notFound("Version not found");
-  return { doc, version: v, data: await storage().get(v.storageKey) };
+  const data = await storage().get(v.storageKey);
+  await audit(ctx, "download", doc, `v${v.versionNo}`);
+  return { doc, version: v, data };
 }
 
 // ---------- New version (simultaneous uploads safe) ----------
@@ -203,6 +207,7 @@ export async function addVersion(ctx: AuthContext, id: string, file: CheckedFile
       { _id: doc._id, latestVersionNo: { $lt: versionNo } },
       { $set: { latestVersionNo: versionNo, size: file.data.length, mime: file.mime, updatedAt: new Date() } },
     );
+    await audit(ctx, "new_version", doc, `v${versionNo}, ${file.data.length} bytes`);
     return { versionNo };
   } catch (err) {
     await storage().delete(key); // never leave an unreferenced file
@@ -225,6 +230,7 @@ export async function softDelete(ctx: AuthContext, id: string) {
     { $set: { deletedAt: now, deletedBy: ctx.user._id, purgeAt: new Date(now.getTime() + TRASH_DAYS * 86400_000) } },
   );
   if (res.modifiedCount === 0) throw conflict("Document is already in the trash");
+  await audit(ctx, "delete", doc, "moved to trash");
 }
 
 export async function restore(ctx: AuthContext, id: string) {
@@ -239,6 +245,7 @@ export async function restore(ctx: AuthContext, id: string) {
     { $set: { deletedAt: null, deletedBy: null, purgeAt: null } },
   );
   if (res.modifiedCount === 0) throw conflict("Document is not in the trash");
+  await audit(ctx, "restore", doc);
 }
 
 export async function purge(ctx: AuthContext, id: string) {
@@ -248,7 +255,7 @@ export async function purge(ctx: AuthContext, id: string) {
     throw conflict("Move the document to the trash first");
   }
   assertCan(ctx, doc, "purge");
-  await purgeById(doc._id);
+  if (await purgeById(doc._id)) await audit(ctx, "purge", doc, "deleted permanently");
 }
 
 /**

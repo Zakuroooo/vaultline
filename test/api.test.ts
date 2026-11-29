@@ -26,6 +26,7 @@ import * as adminGroups from "@/app/api/admin/groups/route";
 import * as members from "@/app/api/admin/groups/[id]/members/route";
 import * as memberOne from "@/app/api/admin/groups/[id]/members/[userId]/route";
 import * as me from "@/app/api/auth/me/route";
+import * as auditR from "@/app/api/admin/audit/route";
 import { DocumentModel, Group, ShareLink, Version } from "@/server/models";
 import { purgeExpiredTrash, sweepOrphans } from "@/server/jobs";
 import { storage } from "@/server/storage";
@@ -353,5 +354,22 @@ describe("orphan sweeper (crash recovery)", () => {
     await expect(fs.access(path.resolve(process.env.STORAGE_DIR!, ghostKey))).rejects.toThrow();
     await expect(fs.access(path.resolve(process.env.STORAGE_DIR!, liveKey))).resolves.toBeUndefined();
     expect(await Version.exists({ docId: ghostDoc })).toBeNull();
+  });
+});
+
+describe("audit log (admin only)", () => {
+  it("records uploads, downloads, deletes, shares and link creation; only admins can read it", async () => {
+    const id = (await upload("bob", "audited.txt", "a")).body!.id;
+    await call(download.GET, { cookie: cookies.bob, params: { id }, url: "http://test/x" });
+    await share("bob", id, "user", String(users.David), "view");
+    await call(links.POST, { cookie: cookies.bob, method: "POST", params: { id }, json: { ttlMinutes: 15 } });
+    await call(doc.DELETE, { cookie: cookies.bob, method: "DELETE", params: { id } });
+    for (const w of ["bob", "charlie", "david"] as Who[]) expect((await call(auditR.GET, { cookie: cookies[w] })).status).toBe(403);
+    const res = await call(auditR.GET, { cookie: cookies.alice, url: "http://test/x?limit=100" });
+    expect(res.status).toBe(200);
+    const { items } = (await res.json()) as { items: { action: string; docId: string | null; actor: string }[] };
+    const forDoc = items.filter((e) => e.docId === id).map((e) => e.action);
+    expect(forDoc).toEqual(expect.arrayContaining(["upload", "download", "share_grant", "link_create", "delete"]));
+    expect(items.find((e) => e.docId === id && e.action === "upload")!.actor).toBe("Bob");
   });
 });
