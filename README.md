@@ -13,7 +13,13 @@ pages + API route handlers) · TypeScript · MongoDB 7 + Mongoose · local disk 
 docker compose up --build
 ```
 
-Open http://localhost:3000. Compose starts MongoDB and the app; the app seeds the demo users on first start.
+Open http://localhost:3000. Compose starts MongoDB, the CSV-inspector service and the app; the app seeds the demo users on first start.
+
+Optional: store files in S3-compatible **MinIO** instead of the local disk (no code changes, same `Storage` interface):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.s3.yml up --build
+```
 Stop with `docker compose down` (add `-v` to wipe the database and stored files).
 
 ### Demo accounts (password for all: `password123`)
@@ -45,7 +51,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d mongo   # t
 npm test
 ```
 
-**93 tests**, using a separate `securedocs_test` database. They call the real API route handlers, so they test the same
+**155 tests**, using a separate `securedocs_test` database. They call the real API route handlers, so they test the same
 code path the browser uses:
 - `test/authz.test.ts`: the permission rules (role × grant × action, role caps, groups, trash, 404 vs 403, sharing rules).
 - `test/api.test.ts`: real routes plus a real DB:
@@ -57,7 +63,12 @@ code path the browser uses:
   - link create, revoke and expiry
   - group-based access and removal
   - role demotion taking effect in an already signed-in session
+- `test/matrix.test.ts`: **every role × every action** through the real routes (4 roles × 11 actions + upload), and an
+  ID-guessing sweep on a private document (all 404).
+- `test/csv-inspector.test.ts`: the separate CSV service: parsing, the service being up, being down ("unavailable"), and access rules.
 - `test/routes-wrapped.test.ts`: fails if any API route is not wrapped in `withAuth` or `publicRoute`.
+
+A requirement-by-requirement checklist with evidence is in [docs/REQUIREMENTS-CHECK.md](docs/REQUIREMENTS-CHECK.md).
 
 ## Documentation
 
@@ -97,10 +108,13 @@ that would need DRM. Short expiry times and revocation are the real controls.
 - The purge and orphan-sweep job runs inside the app process (every 10 min). With several app copies it would run on
   each one; see ARCHITECTURE §9.
 - Login has no rate limit, and there is no malware scanning of uploads.
-- The CSV preview splits on commas and does not handle quoted commas.
+- The in-page CSV *preview* table splits on commas and does not handle quoted commas. The separate CSV inspector does
+  handle them (RFC 4180).
 - A revoked link disappears from an already-open viewer within 10 s (polling). An expired link disappears on time.
 - Filename search uses a regex: fine for this size, but it needs a text or search index at scale.
-- Optional extras not done: audit log, CSV-inspector service, S3/MinIO storage.
+- The audit log is written right after each action, not in the same transaction. A crash in between can lose an entry.
+  It never blocks the action.
+- MinIO storage was checked end to end with Docker. The automated tests run against local disk.
 
 ## Demo screenshots
 
@@ -113,6 +127,19 @@ that would need DRM. Short expiry times and revocation are the real controls.
 | Trash with restore / delete forever (owner) | `docs/screenshots/05-trash-owner-restore.jpg` |
 | Viewer opens a private doc's URL → not found | `docs/screenshots/06-viewer-blocked-from-private-doc-404.jpg` |
 | Viewer: view-only list, no upload, deleted shared doc as tombstone | `docs/screenshots/07-viewer-list-with-deleted-tombstone.jpg` |
+| CSV inspector (separate service) | `docs/screenshots/08-csv-inspector-available.jpg` |
+| CSV inspector when the service is down | `docs/screenshots/09-csv-inspector-unavailable.png` |
+| Admin: change roles | `docs/screenshots/10-admin-users-roles.jpg` |
+| Admin: groups | `docs/screenshots/11-admin-groups.jpg` |
+| Admin: audit log | `docs/screenshots/12-admin-audit-log.jpg` |
+
+## Optional extras built
+
+- **Audit log** (admin only, `/admin/audit`): logins, uploads, new versions, downloads and previews, delete/restore/purge,
+  auto-purge, share grant/revoke, link create/revoke/guest views, role and group changes.
+- **CSV inspector**: a separate dependency-free Node service (`services/csv-inspector`). It returns row count, column
+  count and column names, and the app shows "unavailable" when the service is down.
+- **S3-compatible storage**: `S3Storage` (MinIO locally) behind the same `Storage` interface, enabled with `STORAGE_DRIVER=s3`.
 
 ## AI usage
 

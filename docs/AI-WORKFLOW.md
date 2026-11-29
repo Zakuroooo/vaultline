@@ -23,6 +23,9 @@ Pre-round: the night before, I used the same tool to set up Docker and prepare a
 | 11 | Guidance chat: don't deploy to Vercel | Agreed: its disk is wiped between requests and the brief wants files on local disk. I run it locally and with Docker instead |
 | 12 | (my report) "Alice can't log in with password123" | Root cause: `.env.local` was switched to my Atlas URI while `next dev` was running. `npm run seed` wrote the users to Atlas, but the dev server kept its **cached connection to the local Mongo**, which had been recreated empty. So the two were reading different databases. Fix: the connection cache is now keyed by URI and reconnects when it changes. The login also trims and lowercases the email. New tests check that all 4 README credentials log in. Verified in the browser as Alice |
 | 13 | Guidance chat: rename the folder to match the repo, add a password show/hide toggle | Done. The toggle is a real `<button>` with `aria-label` and `aria-pressed`, checked in the browser |
+| 14 | Audit log, first version: every inline preview and CSV-inspector read was logged as "download" | Seen in the browser (8 "downloads" from 2 page views). The first fix skipped those reads entirely. The automated security review then flagged that as an audit bypass, so now every content read is logged (fail closed), with previews under their own `preview` action |
+| 15 | Share audit entries showed only a name | Security review: keep the immutable principal type and id, and add the name as context |
+| 16 | Guidance chat: build the optional extras in order (audit log → CSV service → MinIO), check every requirement with evidence | Done; `docs/REQUIREMENTS-CHECK.md` |
 
 ## How I verified
 - `npm test`: 93 tests pass (authz unit matrix, integration tests on real routes plus Mongo, route-wrapping guard).

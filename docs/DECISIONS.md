@@ -36,6 +36,9 @@
 | D30 | Search, pagination and counts kept simple (regex, skip, countDocuments) and written up as trade-offs | Correct and fast at this size; the scale path is documented in ARCHITECTURE §2 | Building Atlas Search or cursor pagination inside the time-box |
 | D31 | DB connection cache keyed by `MONGODB_URI`; reconnect when it changes | Bug: after switching `.env.local` to Atlas, the dev server kept using the old local DB while seed wrote to Atlas, so the admin login failed | One global connection that never changes |
 | D32 | Login email is trimmed + lowercased before validation | Pasted emails with spaces or capitals should still work; stored emails are lowercase | Rejecting them as invalid |
+| D33 | Audit writes after the action, never throw; every content read audited (`download` / `preview`) | Audit must not take the app down, and must not have silent gaps | Auditing in a transaction (needs a replica set); skipping preview reads |
+| D34 | CSV inspector is a separate HTTP service with a 2 s timeout and an `{available:false}` response | Shows how a dependency failure degrades one panel, not the whole page; the permission check happens in the app before any bytes are sent | Parsing inside the monolith (no "unavailable" case to handle) |
+| D35 | S3/MinIO behind the existing `Storage` interface, chosen with `STORAGE_DRIVER`; local disk stays the default | The brief requires local storage; the S3 path is the AWS story (ARCHITECTURE §8) with no caller changes | Making MinIO the default (heavier one-command start) |
 
 ## AI-code corrections
 Every AI suggestion I corrected or rejected (with the reason and how it was caught) is logged in [AI-WORKFLOW.md](AI-WORKFLOW.md#ai-output-i-corrected-or-rejected). That includes guidance from my second Claude chat: switching from optimistic locking to an atomic counter, cutting the planning time, and not deploying to Vercel because its disk is ephemeral and the brief keeps files on local disk.
