@@ -203,44 +203,42 @@ Cost: 2 small indexed queries per request, which is fine here; at scale cache fo
 | Operation | What can fail | How the design copes |
 |---|---|---|
 | Upload (new doc) | file written, DB insert fails | file is deleted in `catch`; if the process dies, the orphan sweeper deletes files older than 1 h with no `Version` row |
-| New version | two uploads at once | **optimistic concurrency** (below): no lock, unique index decides, loser retries with the next number |
+| New version | two uploads at once | **atomic `$inc` counter** (below): each gets its own number; nothing blocks, nothing is lost |
 | New version | version row inserted, doc pointer update fails | latest is defined as max `versionNo` in `versions`; the pointer update is conditional (`latestVersionNo < n`) and re-applied on next read/upload |
 | Permanent delete | crash between steps | DB rows first, files last → only orphan files, which the sweeper removes |
 | Share grant | two admins edit ACL at once | `$pull`/`$push` are atomic per document; upsert uses `rev` compare-and-set |
 
-### Concurrency: optimistic, not pessimistic
-**Choice:** optimistic concurrency control (OCC). We never lock a document. Each upload writes its file first, then tries to claim
-the next version number; the database rejects a duplicate, and the loser simply tries the next number.
+### Concurrency: atomic counter (no lock, no retry loop)
+**Choice:** each upload writes its file to a new UUID path first, then asks Mongo for the next number with one atomic
+`findOneAndUpdate({_id, deletedAt: null}, {$inc: {versionCount: 1}}, {new: true})`. Mongo applies `$inc` atomically on one
+document, so two uploads always get different numbers (4 and 5). Then each inserts its `Version` row; a unique index on
+`(docId, versionNo)` is a safety net. If the insert fails, the file is deleted. Latest version = the highest `versionNo`
+that exists; the doc's `latestVersionNo/size/updatedAt` are updated with a condition `latestVersionNo < n`, so an out-of-order
+write can never move "latest" backwards.
 
-*Why not a lock (pessimistic)?* A lock held during a 5 MB upload blocks everyone else, needs expiry if the holder crashes, and
-breaks with several app copies unless it lives in Redis. Conflicts here are rare, so "try, and retry on conflict" is cheaper.
+*Why not optimistic (read N, insert N+1, retry on duplicate)?* It works only with a retry loop and has more paths to test.
+*Why not pessimistic?* Mongo has no row locks; we'd need a lock document with expiry, and it would block others for a whole
+5 MB upload. *Transactions?* Need a replica set. Trade-off accepted: a failed upload leaves a gap in numbering (v4 missing).
 
 ```mermaid
 sequenceDiagram
   participant A as Upload A (Bob)
   participant B as Upload B (Alice)
   participant FS as Disk
-  participant V as versions (unique docId+versionNo)
   participant D as documents
-  par both start
+  participant V as versions (unique docId+versionNo)
+  par both start before either finishes
     A->>FS: put → uuid-a
     B->>FS: put → uuid-b
   end
-  A->>D: read latestVersionNo = 3
-  B->>D: read latestVersionNo = 3
+  A->>D: findOneAndUpdate $inc versionCount → 4
+  B->>D: findOneAndUpdate $inc versionCount → 5
   A->>V: insert {versionNo: 4, key: uuid-a}
-  V-->>A: OK
-  B->>V: insert {versionNo: 4, key: uuid-b}
-  V-->>B: E11000 duplicate key
-  B->>V: retry insert {versionNo: 5, key: uuid-b}
-  V-->>B: OK
-  A->>D: updateOne({_id, latestVersionNo: {$lt: 4}}, set latest=4, size, updatedAt, $inc rev)
-  B->>D: updateOne({_id, latestVersionNo: {$lt: 5}}, set latest=5, ...)
-  Note over V,D: History 3,4,5 — both files referenced, nothing lost.<br/>If A's pointer write arrives after B's, its condition fails (4 < 5 is false) — correct.
+  B->>V: insert {versionNo: 5, key: uuid-b}
+  A->>D: updateOne({_id, latestVersionNo: {$lt: 4}}, latest = 4)
+  B->>D: updateOne({_id, latestVersionNo: {$lt: 5}}, latest = 5)
+  Note over FS,V: History 3, 4, 5. Both files referenced, nothing lost.<br/>If A's pointer write lands after B's, its condition fails, so latest stays 5.
 ```
-
-Retries are capped (5). If all fail, the file is deleted and the user gets 409 "please retry". No transactions are needed, so a
-single-node Mongo (no replica set) works.
 
 ## 8. Running on AWS for real
 - **Files:** S3 bucket (private, SSE-KMS, versioning on, block public access). The `Storage` interface gets an `S3Storage`.

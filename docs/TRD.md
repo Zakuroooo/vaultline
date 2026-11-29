@@ -4,7 +4,7 @@
 | Layer | Choice | Why |
 |---|---|---|
 | Language | TypeScript (strict) | Required; types catch permission-shape mistakes early |
-| App | **Next.js 16 App Router, one monolith** (pages + Route Handlers under `/api`) | Required option; one deployable, one auth path, one Dockerfile |
+| App | **Next.js 16 App Router, one monolith** (pages + Route Handlers under `/api`) | One of the two allowed stacks; my strongest; one deployable; all access checks server-side in one codebase |
 | DB | MongoDB 7 + Mongoose | Required; embedded ACL array fits "doc + its grants" read pattern |
 | Files | Local disk `STORAGE_DIR/<docId>/<uuid>` behind a `Storage` interface | Required local; interface allows S3/MinIO later without touching callers |
 | Auth | Server sessions: random token in httpOnly cookie, `sessions` collection | Role/group read fresh from DB every request → F9/F10 immediate; logout = delete row |

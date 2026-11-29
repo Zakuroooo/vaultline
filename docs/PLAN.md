@@ -40,7 +40,7 @@ test/                               # vitest: authz unit + route matrix + featur
 | 3 | 10:05–10:15 | Auth: login/logout/me, sessions, `withAuth`, login page | log in as each user |
 | 4 | 10:15–10:30 | `authz.ts` + unit tests for the role × level matrix | tests green |
 | 5 | 10:30–10:50 | Documents: upload (validation), list (q, type, scope, status, page), get, download; list page + upload | upload/list/download in UI |
-| 6 | 10:50–11:00 | Versions with OCC + history UI | concurrent test green |
+| 6 | 10:50–11:00 | Versions with atomic $inc counter + history UI | concurrent test green |
 | 7 | 11:00–11:10 | Sharing (users + groups) + share panel | David sees shared doc |
 | 8 | 11:10–11:20 | Trash: soft delete, tombstones, restore, purge, job | trash test green |
 | 9 | 11:20–11:30 | Temp links: create/list/revoke + `/s/[token]` viewer with expiry | expiry test green |
@@ -54,7 +54,7 @@ If behind at 10:50: drop UI polish, keep API + tests. If behind at 11:30: skip D
 - `authz.test.ts` — pure: every role × level × action, role caps, group max, trashed tombstone.
 - `routes.matrix.test.ts` — for each user (Alice/Bob/Charlie/David/anon) × each endpoint: expected status (200/201/403/404/401).
   Includes Charlie → Bob's doc id = 404; random ObjectId = 404; invalid id = 404.
-- `versions.concurrency.test.ts` — `Promise.all` of 5 uploads → versions 2..6, 5 files on disk, all referenced.
+- `versions.concurrency.test.ts` — `Promise.all` of 5 uploads → versions 2..6 all present, latest = 6, every file on disk referenced, no extra files.
 - `trash.test.ts` — delete → grantee tombstone; restore → same versions + ACL; purge → rows + files gone; job purges > 7 days.
 - `links.test.ts` — create → works; revoke → 410; expired (`expiresAt` in past) → 410; trashed doc → 410; no other routes.
 - `groups-roles.test.ts` — remove from group → 404 next request; demote editor → upload 403 next request with same session.

@@ -2,7 +2,9 @@
 
 | # | Decision | Why | Rejected alternative |
 |---|---|---|---|
-| D1 | **Monolith**: one Next.js 16 app (pages + Route Handlers) | 2.5 h, 4 users; one auth path, one deploy, one place for permission logic | Microservices (service auth, partial failures, more Docker for no gain); React + Express (two apps, Express is weaker for me) |
+| D1 | **Monolith**: one Next.js 16 app (pages + Route Handlers). The brief allowed Next.js *or* React + Express; I chose Next.js | It's my strongest stack, it's one deployable, and every access check lives server-side in one codebase. 2.5 h, 4 users: one auth path, one place for permission logic | Microservices (service-to-service auth, partial failures, more Docker for no gain); React + Express (two apps to build, run and secure) |
+| D1b | Uploads go through a Route Handler with `request.formData()`, not a Server Action | Server Actions default to a 1 MB body limit; files go up to 5 MB | Server Actions |
+| D1c | No auth in `proxy.ts`/middleware; every handler wrapped in `withAuth` | Middleware may run where Mongoose can't; one wrapper loads session + role + groups fresh from the DB | Middleware-based auth |
 | D2 | Layered inside the monolith: route → service → authz → model/storage | Keeps the split-later option; routes stay thin and testable | Logic inside route handlers |
 | D3 | MongoDB + Mongoose | Required; embedded ACL fits "load doc with its grants" | Raw driver (more boilerplate) |
 | D4 | Server-side sessions (random token, hashed, in Mongo) | Role/group changes take effect on the next request; logout is real | JWT with role inside (stale role until expiry — breaks 5.3) |
@@ -12,7 +14,7 @@
 | D8 | Invisible → 404, not 403 | 403 leaks existence (brief: "invisible in every way") | 403 everywhere |
 | D9 | ACL embedded in `documents.acl[]` with multikey index | Fast visibility query; restore keeps shares untouched | Separate `shares` collection (extra lookup per list) |
 | D10 | Versions in their own collection, unique `(docId, versionNo)` | Unbounded growth; unique index is the concurrency guard | Versions array inside the document (16 MB doc limit, harder concurrency) |
-| D11 | **Optimistic concurrency** for new versions: write file → insert with next number → on duplicate key retry | No locks, nothing blocks during a slow upload, works across app copies | Pessimistic lock (blocks, needs expiry/Redis); Mongo transactions (need a replica set) |
+| D11 | **Atomic counter** for new versions: write file to UUID path → `findOneAndUpdate({_id}, {$inc: {versionCount: 1}})` hands out the number → insert version (unique `docId+versionNo` as safety net) → delete the file if the insert fails | `$inc` is atomic in Mongo, so two uploads can never get the same number: no conflict, no retry loop, nothing blocks during a slow upload, works across app copies. A failed upload leaves a gap in numbering (accepted, documented) | I first planned **optimistic** (read latest, insert N+1, retry on duplicate key): correct only with a retry loop, more code paths to test. **Pessimistic** lock: Mongo has no row locks, so it'd be a lock doc with expiry; blocks others for the whole upload. Transactions: need a replica set |
 | D12 | Write file first, DB second; delete DB rows first, files last; orphan sweeper | A DB record never points at a missing file; leftovers are only orphan files we can clean | Opposite order (dangling references) |
 | D13 | Soft delete = 3 fields on the doc; nothing else changes | Restore is exact for free | Moving docs to a `trash` collection |
 | D14 | Own purge job instead of Mongo TTL index | TTL would delete the row but leave versions + files | TTL index on `deletedAt` |
