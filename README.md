@@ -89,6 +89,258 @@ with no code changes.
 
 **Query-plan evidence:** `npm run explain` (2,000 docs; every hot query is an index scan, table in ARCHITECTURE §2).
 
+## Design at a glance
+
+All diagrams are Mermaid (GitHub renders them). More detail, plus the 10 architecture answers, is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+**1. System and request flow.** One Next.js app serves the pages and the API. Every API route goes through `withAuth`
+(or `publicRoute` for login and link guests), then a service, which calls `authz` before touching MongoDB or file storage.
+
+```mermaid
+flowchart LR
+  B[Browser<br/>React pages] -->|fetch /api/* + session cookie| RH[Next.js Route Handler]
+  G[Link guest browser] -->|/s/token| PUB[Public link handler]
+  subgraph Next.js monolith
+    RH --> WA[withAuth wrapper<br/>load session → user → groups FRESH]
+    WA --> SVC[Services<br/>documents, versions, sharing, trash, links, groups, users]
+    PUB --> LS[linkService.resolve token]
+    SVC --> AZ[authz.ts<br/>effective permission + can action]
+    LS --> AZ
+    SVC --> REPO[Mongoose models]
+    SVC --> ST[Storage interface<br/>LocalDiskStorage]
+    JOB[Purge + orphan sweep job<br/>every 10 min] --> SVC
+  end
+  REPO --> M[(MongoDB)]
+  ST --> D[(Local disk<br/>STORAGE_DIR/docId/uuid)]
+```
+
+**2. Data model.** Grants are embedded in each document (`acl`, multikey-indexed) so one query finds everything a person
+may see. Versions, links, sessions and audit entries are separate collections.
+
+```mermaid
+erDiagram
+  USER ||--o{ SESSION : "signs in with"
+  USER ||--o{ DOCUMENT : owns
+  USER }o--o{ GROUP : "member of"
+  DOCUMENT ||--|{ VERSION : "has 1..n"
+  DOCUMENT ||--o{ SHARE_LINK : "has"
+  DOCUMENT ||--o{ ACL_ENTRY : "embeds acl"
+  USER ||--o{ AUDIT_LOG : "actor of"
+  USER {
+    ObjectId _id
+    string name
+    string email "unique"
+    string passwordHash "bcrypt"
+    string role "admin, editor, viewer"
+  }
+  SESSION {
+    string tokenHash "sha256, unique"
+    ObjectId userId
+    date expiresAt "TTL index"
+  }
+  GROUP {
+    string name "unique"
+    ObjectIdList memberIds "indexed"
+  }
+  DOCUMENT {
+    string filename
+    string type "pdf, csv, txt"
+    ObjectId ownerId
+    int versionCount "atomic inc counter"
+    int latestVersionNo
+    int size
+    date deletedAt "null unless in trash"
+    ObjectId deletedBy
+    date purgeAt "deletedAt plus 7 days"
+  }
+  ACL_ENTRY {
+    string principalType "user or group"
+    ObjectId principalId "multikey index"
+    string level "view or edit"
+  }
+  VERSION {
+    ObjectId docId
+    int versionNo "unique with docId"
+    string storageKey "UUID, unique"
+    int size
+    ObjectId uploadedBy
+    date createdAt
+  }
+  SHARE_LINK {
+    ObjectId docId
+    string tokenHash "sha256, unique"
+    date expiresAt
+    date revokedAt
+  }
+  AUDIT_LOG {
+    date at
+    string actorName
+    string action
+    ObjectId docId
+    string detail
+  }
+```
+
+**3. Authorization decision for every request.** Hidden documents return 404 (never revealing they exist), visible
+but forbidden actions return 403, and role caps always win over grants.
+
+```mermaid
+flowchart TD
+  R[Request to /api/...] --> W{withAuth: session cookie valid?}
+  W -- no --> E401[401 Please sign in]
+  W -- yes --> L[Load user role and group ids FRESH from DB]
+  L --> S[Service loads document by id]
+  S --> F{Document exists?}
+  F -- no --> E404[404 Not found]
+  F -- yes --> A["getAccess(user, doc)<br/>admin = manage<br/>owner = manage, viewer-owner = view<br/>else max of direct and group grants"]
+  A --> C["Cap by role<br/>viewer max view, editor max edit"]
+  C --> V{Level none?}
+  V -- yes --> E404
+  V -- no --> T{In trash and not owner or admin?}
+  T -- "yes, content read" --> E404
+  T -- no --> K{"can(action)?<br/>view, newVersion needs edit,<br/>delete, share, links need manage"}
+  K -- no --> E403[403 Forbidden]
+  K -- yes --> OK[Run the action, write audit entry]
+```
+
+**4. New version upload with simultaneous uploads.** The file is written first under a UUID, then `$inc` hands out
+the version number atomically, so two uploads always get different numbers and no file is lost.
+
+```mermaid
+sequenceDiagram
+  participant A as Upload A (Bob)
+  participant B as Upload B (Alice)
+  participant FS as Disk
+  participant D as documents
+  participant V as versions (unique docId+versionNo)
+  par both start before either finishes
+    A->>FS: put → uuid-a
+    B->>FS: put → uuid-b
+  end
+  A->>D: findOneAndUpdate $inc versionCount → 4
+  B->>D: findOneAndUpdate $inc versionCount → 5
+  A->>V: insert {versionNo: 4, key: uuid-a}
+  B->>V: insert {versionNo: 5, key: uuid-b}
+  A->>D: updateOne({_id, latestVersionNo: {$lt: 4}}, latest = 4)
+  B->>D: updateOne({_id, latestVersionNo: {$lt: 5}}, latest = 5)
+  Note over FS,V: History 3, 4, 5. Both files referenced, nothing lost.<br/>If A's pointer write lands after B's, its condition fails, so latest stays 5.
+```
+
+**5. Temporary link lifecycle.** States, then the request flow for a guest. Expiry is checked by the server on every
+request, and the open page also counts down and re-checks.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Active: owner/admin POST /links {ttl}
+  Active --> Expired: now ≥ expiresAt
+  Active --> Revoked: DELETE /links/:id
+  Active --> Suspended: document moved to trash
+  Suspended --> Active: restored (and not yet expired)
+  Suspended --> [*]: purged (link rows deleted)
+  Expired --> [*]
+  Revoked --> [*]
+```
+
+```mermaid
+sequenceDiagram
+  participant O as Owner or admin
+  participant API as Vaultline API
+  participant DB as MongoDB
+  participant G as Guest browser
+  O->>API: POST /documents/:id/links ttlMinutes 15, 60 or 1440
+  API->>DB: insert sha256 token hash and expiresAt
+  API-->>O: URL /s/token, shown once
+  O-->>G: shares the URL
+  G->>API: GET /api/public/links/token
+  API->>DB: link exists, not revoked, not expired, doc not trashed?
+  API-->>G: filename, type, expiresAt, server time
+  G->>API: GET /api/public/links/token/content
+  API-->>G: latest version inline, no-store
+  loop every second and every 10 s
+    G->>G: countdown to server expiresAt
+    G->>API: re-check link
+  end
+  alt time is up or owner revoked
+    API-->>G: 410 Link expired
+    G->>G: hide document, show Link expired
+  end
+```
+
+**6. Server modules.** Route handlers stay thin; all decisions live in `authz`; storage is an interface (local disk or S3/MinIO).
+
+```mermaid
+classDiagram
+  class RouteHandlers {
+    <<Next.js route.ts>>
+    parse input with Zod
+    call one service
+  }
+  class auth {
+    +withAuth(handler)
+    +publicRoute(handler)
+    +getAuthContext(req) AuthContext
+    +login(email, password)
+    +logout(req)
+  }
+  class authz {
+    +getAccess(ctx, doc) Level
+    +can(ctx, doc, action) bool
+    +assertCan(ctx, doc, action)
+    +visibleFilter(ctx) filter
+    +assertGrantAllowed(ctx, target, level)
+  }
+  class DocumentsService {
+    +listDocuments(ctx, query)
+    +createDocument(ctx, file)
+    +readVersion(ctx, id, v)
+    +addVersion(ctx, id, file)
+    +softDelete(ctx, id)
+    +restore(ctx, id)
+    +purge(ctx, id)
+  }
+  class SharingService {
+    +grant(ctx, id, body)
+    +revokeShare(ctx, id, type, pid)
+    +createLink(ctx, id, ttl)
+    +resolveLink(token)
+    +groups and roles admin ops
+  }
+  class CsvInspectorClient {
+    +inspectCsv(ctx, id)
+  }
+  class audit {
+    +audit(actor, action, doc, detail)
+    +listAudit(ctx, query)
+  }
+  class Storage {
+    <<interface>>
+    +put(data) key
+    +get(key) bytes
+    +delete(key)
+    +listKeys()
+  }
+  class LocalDiskStorage
+  class S3Storage
+  class jobs {
+    +purgeExpiredTrash(now)
+    +sweepOrphans(olderThanMs)
+  }
+  RouteHandlers --> auth
+  RouteHandlers --> DocumentsService
+  RouteHandlers --> SharingService
+  RouteHandlers --> CsvInspectorClient
+  DocumentsService --> authz
+  SharingService --> authz
+  DocumentsService --> Storage
+  DocumentsService --> audit
+  SharingService --> audit
+  CsvInspectorClient --> DocumentsService
+  jobs --> DocumentsService
+  jobs --> Storage
+  Storage <|.. LocalDiskStorage
+  Storage <|.. S3Storage
+```
+
 ## Architecture and decisions
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the 10 questions, 7 diagrams, explain results, threat model.
 - [docs/DECISIONS.md](docs/DECISIONS.md): 35 decisions, each with the alternative rejected.

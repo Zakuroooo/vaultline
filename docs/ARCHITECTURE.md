@@ -72,7 +72,7 @@ erDiagram
   ACL_ENTRY }o--|| USER : "principalType=user"
   ACL_ENTRY }o--|| GROUP : "principalType=group"
   USER { ObjectId _id; string email; string role; string passwordHash }
-  GROUP { ObjectId _id; string name; ObjectId[] memberIds }
+  GROUP { ObjectId _id; string name; ObjectIdList memberIds }
   DOCUMENT { ObjectId _id; string filename; string type; ObjectId ownerId; int latestVersionNo; int size; date deletedAt; ObjectId deletedBy; date purgeAt; int rev }
   VERSION { ObjectId _id; ObjectId docId; int versionNo; string storageKey; int size; ObjectId uploadedBy; date createdAt }
   SHARELINK { ObjectId _id; ObjectId docId; string tokenHash; date expiresAt; date revokedAt }
